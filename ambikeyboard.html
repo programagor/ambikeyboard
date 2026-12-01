@@ -243,7 +243,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.0';
+const APP_VERSION='23.1';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -272,6 +272,7 @@ function nextRowId(){ let id; do{ id='row'+(uid++); }while(findRow(id)); return 
 function mkRow(o){ return Object.assign({
   id: nextRowId(), label:'', expr:'C4', type:'harmonic', groups:'',
   ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
+  chordPreset:'', chordMask:'',
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
   mute:false, wave:'', partials:null, adsr:{a:null,d:null,s:null,r:null},
   height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _err:null
@@ -281,6 +282,7 @@ function rowTemplateFrom(row){
   return {
     type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct,
     etDiv:row.etDiv, amax:row.amax, subs:row.subs, yCurve:row.yCurve, hdiv:row.hdiv,
+    chordPreset:row.chordPreset||'', chordMask:row.chordMask||'',
     colMix:row.colMix, color:row.color, usePat:row.usePat, patLen:row.patLen, pat:row.pat, patOp:row.patOp,
     mute:row.mute, wave:row.wave, partials:row.partials?row.partials.map(p=>({...p})):null,
     adsr:{a:adsr.a??null,d:adsr.d??null,s:adsr.s??null,r:adsr.r??null}, height:row.height
@@ -345,8 +347,65 @@ const PRESET_GROUPS=[
   'Harmonic seg 8–16':'8\n9\n10\n11\n12\n13\n14\n15\n16'
  }]
 ];
+const PC_SHARP=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const mk12Chord=(id,title,symbol,semitones,toneLabels)=>({
+  id,title,symbol,family:'12-TET',semitones:semitones.slice(),
+  ratios:semitones.map(s=>s===0?'1':`2^(${s}/12)`),toneLabels:toneLabels||[]
+});
+const CHORD_LIBRARY=[
+  mk12Chord('maj','Major triad','',[0,4,7],['R','3','5']),
+  mk12Chord('min','Minor triad','m',[0,3,7],['R','b3','5']),
+  mk12Chord('dim','Diminished triad','dim',[0,3,6],['R','b3','b5']),
+  mk12Chord('aug','Augmented triad','aug',[0,4,8],['R','3','#5']),
+  mk12Chord('sus2','Suspended 2nd','sus2',[0,2,7],['R','2','5']),
+  mk12Chord('sus4','Suspended 4th','sus4',[0,5,7],['R','4','5']),
+  mk12Chord('five','Power chord','5',[0,7],['R','5']),
+  mk12Chord('six','Sixth','6',[0,4,7,9],['R','3','5','6']),
+  mk12Chord('min6','Minor sixth','m6',[0,3,7,9],['R','b3','5','6']),
+  mk12Chord('maj7','Major seventh','maj7',[0,4,7,11],['R','3','5','7']),
+  mk12Chord('dom7','Dominant seventh','7',[0,4,7,10],['R','3','5','b7']),
+  mk12Chord('min7','Minor seventh','m7',[0,3,7,10],['R','b3','5','b7']),
+  mk12Chord('halfDim7','Half-diminished seventh','m7b5',[0,3,6,10],['R','b3','b5','b7']),
+  mk12Chord('dim7','Diminished seventh','dim7',[0,3,6,9],['R','b3','b5','bb7']),
+  mk12Chord('minMaj7','Minor major seventh','m(maj7)',[0,3,7,11],['R','b3','5','7']),
+  mk12Chord('add9','Add9','add9',[0,2,4,7],['R','9','3','5']),
+  mk12Chord('maj9','Major ninth','maj9',[0,2,4,7,11],['R','9','3','5','7']),
+  mk12Chord('dom9','Dominant ninth','9',[0,2,4,7,10],['R','9','3','5','b7']),
+  mk12Chord('min9','Minor ninth','m9',[0,2,3,7,10],['R','9','b3','5','b7']),
+  mk12Chord('quartal','Quartal stack','quartal',[0,5,10],['R','4','b7']),
+  {id:'harm456',title:'Harmonic 4:5:6 major',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','3/2'],toneLabels:['4','5','6'],semitones:[0,4,7]},
+  {id:'harm567',title:'Harmonic 5:6:7 minor-sept',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','7/5'],toneLabels:['5','6','7'],semitones:[0,3,10]},
+  {id:'harm6810',title:'Harmonic 6:8:10 power',symbol:'',family:'Harmonic/JI',ratios:['1','4/3','5/3'],toneLabels:['6','8','10'],semitones:[0,5,9]},
+  {id:'otonal8111314',title:'Otonal 8:11:13:14',symbol:'',family:'Harmonic/JI',ratios:['1','11/8','13/8','7/4'],toneLabels:['8','11','13','14']}
+];
+const CHORD_BY_ID=Object.fromEntries(CHORD_LIBRARY.map(c=>[c.id,c]));
+function chordLines(def,mask){
+  if(!def) return '';
+  const bits=(typeof mask==='string'&&mask.length===def.ratios.length)?mask:'1'.repeat(def.ratios.length);
+  const out=[];
+  for(let i=0;i<def.ratios.length;i++){
+    if(bits[i]!=='1') continue;
+    const lbl=(def.toneLabels&&def.toneLabels[i])||'';
+    out.push(lbl?`${def.ratios[i]}, , ${lbl}`:def.ratios[i]);
+  }
+  return out.length?out.join('\n'):'1';
+}
+const CHORD_GROUPS=[['Chords (12-TET)',{}],['Chords (Harmonic/JI)',{}]];
+for(const c of CHORD_LIBRARY){
+  const grp=c.family==='12-TET'?CHORD_GROUPS[0][1]:CHORD_GROUPS[1][1];
+  grp[c.title]=chordLines(c);
+}
+for(const g of CHORD_GROUPS) PRESET_GROUPS.push(g);
 const PRESETS={};
 for(const [,items] of PRESET_GROUPS) Object.assign(PRESETS,items);
+const CHORD_IDENTIFY=new Map();
+for(const c of CHORD_LIBRARY){
+  if(c.family!=='12-TET'||!Array.isArray(c.semitones)||c.semitones.length<3) continue;
+  const set=[...new Set(c.semitones.map(s=>((s%12)+12)%12))].sort((a,b)=>a-b);
+  const key=set.join(',');
+  if(!CHORD_IDENTIFY.has(key)) CHORD_IDENTIFY.set(key,[]);
+  CHORD_IDENTIFY.get(key).push(c);
+}
 const PART_PRESETS={
   saw:[1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(3),d:0})),
   square:[1,0,1/3,0,1/5,0,1/7,0].map((g,i)=>({r:i+1,g:+g.toFixed(3),d:0})),
@@ -822,14 +881,21 @@ function genRowPoints(v,row){
         tone:k}); }
   } else {
     let R=[]; try{ R=parseRatios(row.ratiosTxt); }catch(e){ row._err=row._err||e.message; }
-    const ro=Math.max(1,row.repeatOct||1);
+    const ro=Number(row.repeatOct)||0;
     if(R.length){
-      const mn=Math.min(...R.map(r=>r.v)), mx=Math.max(...R.map(r=>r.v));
-      const k0=Math.ceil(Math.log2(lo/(f0*mx))/ro)-1, k1=Math.floor(Math.log2(hi/(f0*mn))/ro)+1;
-      if(k1-k0<200) for(let k=k0;k<=k1;k++){ const base=f0*Math.pow(2,ro*k);
-        for(const r of R){ const f=base*r.v; if(f<lo||f>hi) continue;
-          out.push({f,mult:Math.pow(2,ro*k)*r.v,label:r.label||r.s,
-            spawn:'*('+r.s+')'+(k?'*2^('+(ro*k)+')':''),tone:r.idx,color:r.color}); } }
+      if(ro<=0){
+        for(const r of R){
+          const f=f0*r.v; if(f<lo||f>hi) continue;
+          out.push({f,mult:r.v,label:r.label||r.s,spawn:'*('+r.s+')',tone:r.idx,color:r.color});
+        }
+      }else{
+        const mn=Math.min(...R.map(r=>r.v)), mx=Math.max(...R.map(r=>r.v));
+        const k0=Math.ceil(Math.log2(lo/(f0*mx))/ro)-1, k1=Math.floor(Math.log2(hi/(f0*mn))/ro)+1;
+        if(k1-k0<200) for(let k=k0;k<=k1;k++){ const base=f0*Math.pow(2,ro*k);
+          for(const r of R){ const f=base*r.v; if(f<lo||f>hi) continue;
+            out.push({f,mult:Math.pow(2,ro*k)*r.v,label:r.label||r.s,
+              spawn:'*('+r.s+')'+(k?'*2^('+(ro*k)+')':''),tone:r.idx,color:r.color}); } }
+      }
     }
   }
   return out;
@@ -1148,7 +1214,55 @@ function formatIntervalPair(f1,f2){
   const approxLabel=showBestRatio?`${name} (${best.ratio})`:name;
   return {short:ratioCents,long:`${left} ${ratioCents} <span class="dim">≈ ${escHtml(approxLabel)} ${offS}c</span>`};
 }
+function pitchClassOfFreq(f){
+  const m=Math.round(69+12*Math.log2(f/settings.A4));
+  return ((m%12)+12)%12;
+}
+function chordFitError(voicesAsc,rootPc,semitones){
+  let sum=0;
+  for(const v of voicesAsc){
+    const mf=69+12*Math.log2(v.f/settings.A4);
+    const m0=Math.round(mf);
+    let best=Infinity;
+    for(const s of semitones){
+      const tonePc=(rootPc+s)%12;
+      const k0=Math.round((m0-tonePc)/12);
+      for(let dk=-1;dk<=1;dk++){
+        const target=tonePc+12*(k0+dk);
+        const e=Math.abs(mf-target);
+        if(e<best) best=e;
+      }
+    }
+    sum+=best*100;
+  }
+  return sum/voicesAsc.length;
+}
+function identifyActiveChord(){
+  if(voices.size<3) return '';
+  const arr=[...voices.values()].sort((a,b)=>a.f-b.f);
+  const pcs=[...new Set(arr.map(v=>pitchClassOfFreq(v.f)))];
+  if(pcs.length<3) return '';
+  let best=null;
+  for(const rootPc of pcs){
+    const rel=[...new Set(pcs.map(pc=>((pc-rootPc+12)%12)))].sort((a,b)=>a-b);
+    const defs=CHORD_IDENTIFY.get(rel.join(','));
+    if(!defs) continue;
+    for(const def of defs){
+      const err=chordFitError(arr,rootPc,def.semitones);
+      const cand={rootPc,def,err};
+      if(!best||cand.err<best.err-0.01||(Math.abs(cand.err-best.err)<0.01&&cand.def.semitones.length>best.def.semitones.length)) best=cand;
+    }
+  }
+  if(!best||best.err>35) return '';
+  const bassPc=pitchClassOfFreq(arr[0].f);
+  const slash=bassPc!==best.rootPc?'/'+PC_SHARP[bassPc]:'';
+  const name=best.def.symbol?(PC_SHARP[best.rootPc]+best.def.symbol):(PC_SHARP[best.rootPc]+' '+best.def.title);
+  const approx=best.err>3?` <span class="dim">~${best.err.toFixed(1)}c avg</span>`:'';
+  return `Chord: <b>${escHtml(name+slash)}</b> <span class="dim">(${escHtml(best.def.title)})</span>${approx}`;
+}
 function intervalText(){
+  const chord=identifyActiveChord();
+  if(chord) return chord;
   if(noteHist.length<2) return '';
   const f1=noteHist[noteHist.length-2].f, f2=noteHist[noteHist.length-1].f;
   return formatIntervalPair(f1,f2).long;
@@ -2871,7 +2985,7 @@ function openHelpModal(){
    ['Row settings','harmonic','Harmonic ladder','<h3>Harmonic ladder</h3><p>The ladder places integer multiples above f₀ and their reciprocal ratios below it: <code>×1, ×2, ×3…</code> and <code>÷2, ÷3…</code>.</p><h4>Fineness 1/n</h4><p>Fineness inserts subdivisions without creating an expanding hole around the root. For 1/2, the sequence is <code>×1, ×3/2, ×2, ×5/2…</code>, mirrored as <code>÷3/2, ÷2, ÷5/2…</code>. This is useful for overtone-series studies and for instrument/fingering demonstrations.</p>'],
    ['Row settings','cloud','Harmonic 2D cloud','<h3>Harmonic 2D cloud</h3><p>The cloud lays out a true lattice at <code>f₀·a·2ᵇ</code>. Several points can have the same frequency at different vertical positions, so octave-related points form shaped, partially merged Voronoi regions.</p><ul><li><b>a max</b>: maximum harmonic component, up to 1024 (default 32).</li><li><b>Y curve γ</b>: redistributes vertical spacing; smaller values spread fine divisions, larger values compress them.</li><li><b>Subharmonics</b>: mirrors <code>f₀·2ᵇ/a</code> below the centre. With it off, the overtone arc uses the full lane.</li></ul>'],
    ['Row settings','chromatic','Chromatic','<h3>Chromatic equal divisions</h3><p>The row generates <code>f₀·2^(k/steps)</code>. Tone zero is f₀; surrounding pads are labelled by positive and negative step offsets.</p><p>Steps/octave ranges from 2 to 31. Use 12 for 12-TET, or 19/22 and similar divisions to study nonstandard equal temperaments. A chromatic row with a 12-step piano light/dark pattern makes a conventional keyboard reference.</p>'],
-   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label]]</code>. Ratios are unitless multipliers of f₀. Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, and harmonic segments.</li></ul><p><b>Repeat every (oct)</b> controls the octave period copied across the visible range. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
+   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label]]</code>. Ratios are unitless multipliers of f₀. Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Chord helper</b> can generate explicit ratios from named chords and lets you disable individual chord tones for voicings.</p><p><b>Repeat every (oct)</b> controls octave copying across the visible range, and can be turned off for a single-octave template. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
    ['Row settings','appearance','Colour & patterns','<h3>Colour &amp; light/dark patterns</h3><p>Base hue follows the frequency’s position in an octave. <b>Colour mix</b> blends from rainbow toward the row swatch; an explicit pad’s own colour replaces that endpoint when present.</p><p>The light/dark pattern has a selectable length, a strength/opacity control, and up to 64 clickable swatches. Tone index means the harmonic in a ladder/cloud, the step offset in a chromatic row, or the list position in an explicit row. This lets piano patterns, odd-harmonic patterns, and custom repeating layouts share the same mechanism.</p>'],
    ['Row settings','links','Links & repetition','<h3>Links &amp; repetition</h3><p>Rows can reference another row ID or a group in f₀. The result is the referenced row’s/group’s last-played pitch, so muted controller rows can retune an entire instrument.</p><p>Group names are comma-separated memberships. Group references work across tabs. Renaming a row updates expressions and bindings; deleting a row substitutes its f₀ expression where possible. Explicit-ratio rows have a separate octave repeat control, so repeated scale copies need not be typed manually.</p>'],
    ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The custom-partial editor creates additive sine components at arbitrary ratios to f₀. Each partial has gain and an optional decay: ratios can be integer harmonics or irrational numbers for bell/rod-like spectra. Saw, square, triangle, bell, rod, and other presets provide starting points.</p>'],
@@ -3053,7 +3167,18 @@ function openRowModal(r){
     <div class="frow" data-t="explicit"><label>Preset</label><select id="mPreset"><option value="">— choose —</option>
       ${PRESET_GROUPS.map(([g,items])=>`<optgroup label="${g}">${Object.keys(items).map(k=>`<option>${k}</option>`).join('')}</optgroup>`).join('')}
     </select></div>
-    <div class="frow" data-t="explicit"><label>Repeat every (oct)</label><input type="number" id="mRep" min="1" max="8" value="${r.repeatOct||1}"></div>
+    <div class="frow" data-t="explicit"><label>Chord helper</label><select id="mChordPreset"><option value="">— none —</option>
+      ${['12-TET','Harmonic/JI'].map(g=>`<optgroup label="${g}">${CHORD_LIBRARY.filter(c=>c.family===g).map(c=>`<option value="${c.id}"${r.chordPreset===c.id?' selected':''}>${c.title}</option>`).join('')}</optgroup>`).join('')}
+    </select></div>
+    <div class="frow" data-t="explicit" id="mChordNotesRow" style="display:none"><label>Enable notes</label>
+      <div id="mChordNotes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
+      <input type="hidden" id="mChordMask" value="${(r.chordMask||'').replace(/"/g,'&quot;')}">
+    </div>
+    <div class="mhelp" data-t="explicit" id="mChordHelp" style="display:none">choose a chord, disable notes to build voicings, then tweak the generated explicit ratios if needed</div>
+    <div class="frow" data-t="explicit"><label>Repeat every (oct)</label>
+      <input type="checkbox" id="mRepOn"${(r.repeatOct||0)>0?' checked':''} title="When off, use one octave-only chord template">
+      <input type="number" id="mRep" min="1" max="8" value="${Math.max(1,r.repeatOct||1)}">
+    </div>
   </section>
   <section class="msec"><h3 class="msecT">Visuals &amp; interaction</h3>
     <div class="frow"><label>Muted</label><input type="checkbox" id="mMute"${r.mute?' checked':''}></div>
@@ -3126,7 +3251,9 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=Math.max(1,parseInt($('mRep').value)||1);
+      r.chordPreset=$('mChordPreset').value||'';
+      r.chordMask=$('mChordMask').value||'';
+      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
@@ -3167,8 +3294,54 @@ function openRowModal(r){
       box.appendChild(b);
     }
   };
+  const applyChordMask=()=>{
+    const def=CHORD_BY_ID[$('mChordPreset').value];
+    if(!def) return;
+    $('mRat').value=chordLines(def,$('mChordMask').value||'');
+  };
+  const renderChordHelper=(applyRatios=false)=>{
+    const def=CHORD_BY_ID[$('mChordPreset').value];
+    const row=$('mChordNotesRow');
+    const help=$('mChordHelp');
+    const box=$('mChordNotes');
+    if(!def){
+      row.style.display='none';
+      help.style.display='none';
+      box.innerHTML='';
+      $('mChordMask').value='';
+      return;
+    }
+    row.style.display='flex';
+    help.style.display='block';
+    const labels=(def.toneLabels&&def.toneLabels.length===def.ratios.length)?def.toneLabels:def.ratios;
+    let mask=$('mChordMask').value||'';
+    if(mask.length!==def.ratios.length||!/^[01]+$/.test(mask)) mask='1'.repeat(def.ratios.length);
+    box.innerHTML='';
+    labels.forEach((lbl,i)=>{
+      const lab=document.createElement('label');
+      lab.style.display='inline-flex';
+      lab.style.alignItems='center';
+      lab.style.gap='4px';
+      const cb=document.createElement('input');
+      cb.type='checkbox';
+      cb.checked=mask[i]==='1';
+      cb.onchange=()=>{
+        const cur=$('mChordMask').value.split('');
+        cur[i]=cb.checked?'1':'0';
+        $('mChordMask').value=cur.join('');
+        applyChordMask();
+        applyPreview();
+      };
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(lbl));
+      box.appendChild(lab);
+    });
+    $('mChordMask').value=mask;
+    if(applyRatios) applyChordMask();
+  };
   $('mType').onchange=()=>{ syncT(); applyPreview(); };
   $('mEt').oninput=()=>{ if($('mType').value==='chromatic'&&$('mUsePat').checked){ $('mPatLen').value=defaultPatLen(); renderPat(); } applyPreview(); };
+  $('mRepOn').onchange=e=>{ $('mRep').disabled=!e.target.checked; applyPreview(); };
   $('mUsePat').onchange=e=>{
     const on=e.target.checked;
     $('mPatLenWrap').style.display=on?'inline-flex':'none';
@@ -3204,8 +3377,16 @@ function openRowModal(r){
     if(ev!=='change') el.addEventListener('change',applyPreview);
   });
   syncT();
+  $('mRep').disabled=!$('mRepOn').checked;
   if(r.usePat) renderPat();
+  renderChordHelper(false);
   $('mPreset').onchange=e=>{ if(e.target.value) $('mRat').value=PRESETS[e.target.value]; applyPreview(); };
+  $('mChordPreset').onchange=()=>{
+    const def=CHORD_BY_ID[$('mChordPreset').value];
+    $('mChordMask').value=def?'1'.repeat(def.ratios.length):'';
+    renderChordHelper(true);
+    applyPreview();
+  };
   modalBody.querySelectorAll('.mAmaxPre').forEach(b=>{ b.onclick=e=>{ e.preventDefault(); $('mAmax').value=b.dataset.v; applyPreview(); }; });
   modalCloseHook=()=>{
     if(committed) return;
@@ -3247,7 +3428,9 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=Math.max(1,parseInt($('mRep').value)||1);
+      r.chordPreset=$('mChordPreset').value||'';
+      r.chordMask=$('mChordMask').value||'';
+      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
