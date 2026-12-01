@@ -243,7 +243,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.4';
+const APP_VERSION='23.5';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -1935,7 +1935,7 @@ function drawChordIntervals(v){
     const lo=pts.reduce((a,b)=>a.f<=b.f?a:b);
     const hi=pts.reduce((a,b)=>a.f>=b.f?a:b);
     const cx=(lo.x+hi.x)/2;
-    const txt=chord.exact?'Harmonic '+chord.name:(chord.err>3?`${chord.name} ~${chord.err.toFixed(1)}c`:chord.name);
+    const txt=chord.err>3?`${chord.name} ~${chord.err.toFixed(1)}c`:chord.name;
     const preferredY=Math.max(v.rh+18,Math.min(lo.y,hi.y)-28);
     const box=placeLabel(cx,preferredY,txt);
     const labelCy=box.y+box.h/2;
