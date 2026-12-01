@@ -231,6 +231,7 @@ const LOGO=`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke-w
 const settings = { A4: 440, grid: true, padLabels: true, vBias: 0.5,
   fftOn: true, fftSize: 16384, cursor: true, cursorHarm: true,
   haloOn: true, haloCents: 50, centDigits: 1, slidersHidden: false,
+  chordMatchTol: 35,
   chordArcsOn: true, oscOn: false, oscTrigger: 'first', oscTimeMode: 'frequency', oscMs: 20, oscPeriods: 8,
   oscHysteresis: 0.02, oscPhosphorDecay: 0.6, oscAutoAmp: true };
 function defaultParts(){ return [1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(3),d:0})); }
@@ -243,7 +244,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.0';
+const APP_VERSION='24.0';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -345,8 +346,97 @@ const PRESET_GROUPS=[
   'Harmonic seg 8–16':'8\n9\n10\n11\n12\n13\n14\n15\n16'
  }]
 ];
+const PC_SHARP=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const mk12Chord=(id,title,symbol,semitones,toneLabels)=>({
+  id,title,symbol,family:'12-TET',semitones:semitones.slice(),
+  ratios:semitones.map(s=>s===0?'1':`2^(${s}/12)`),toneLabels:toneLabels||[]
+});
+const CHORD_LIBRARY=[
+  mk12Chord('maj','Major triad','',[0,4,7],['R','3','5']),
+  mk12Chord('min','Minor triad','m',[0,3,7],['R','b3','5']),
+  mk12Chord('dim','Diminished triad','dim',[0,3,6],['R','b3','b5']),
+  mk12Chord('aug','Augmented triad','aug',[0,4,8],['R','3','#5']),
+  mk12Chord('sus2','Suspended 2nd','sus2',[0,2,7],['R','2','5']),
+  mk12Chord('sus4','Suspended 4th','sus4',[0,5,7],['R','4','5']),
+  mk12Chord('sevenSus4','Dominant seventh sus4','7sus4',[0,5,7,10],['R','4','5','b7']),
+  mk12Chord('augMaj7','Augmented major seventh','augMaj7',[0,4,8,11],['R','3','#5','7']),
+  mk12Chord('aug7','Augmented seventh','aug7',[0,4,8,10],['R','3','#5','b7']),
+  mk12Chord('five','Power chord','5',[0,7],['R','5']),
+  mk12Chord('six','Sixth','6',[0,4,7,9],['R','3','5','6']),
+  mk12Chord('min6','Minor sixth','m6',[0,3,7,9],['R','b3','5','6']),
+  mk12Chord('maj6','Major sixth','6/9',[0,2,4,7,9],['R','9','3','5','6']),
+  mk12Chord('add2','Add2','add2',[0,2,4,7],['R','2','3','5']),
+  mk12Chord('add4','Add4','add4',[0,4,5,7],['R','3','4','5']),
+  mk12Chord('minAdd9','Minor add9','m(add9)',[0,2,3,7],['R','9','b3','5']),
+  mk12Chord('maj7','Major seventh','maj7',[0,4,7,11],['R','3','5','7']),
+  mk12Chord('dom7','Dominant seventh','7',[0,4,7,10],['R','3','5','b7']),
+  mk12Chord('min7','Minor seventh','m7',[0,3,7,10],['R','b3','5','b7']),
+  mk12Chord('halfDim7','Half-diminished seventh','m7b5',[0,3,6,10],['R','b3','b5','b7']),
+  mk12Chord('dim7','Diminished seventh','dim7',[0,3,6,9],['R','b3','b5','bb7']),
+  mk12Chord('minMaj7','Minor major seventh','m(maj7)',[0,3,7,11],['R','b3','5','7']),
+  mk12Chord('sevenFlat5','Dominant seventh flat five','7b5',[0,4,6,10],['R','3','b5','b7']),
+  mk12Chord('sevenSharp5','Dominant seventh sharp five','7#5',[0,4,8,10],['R','3','#5','b7']),
+  mk12Chord('sevenFlat9','Dominant seventh flat nine','7b9',[0,1,4,7,10],['R','b9','3','5','b7']),
+  mk12Chord('sevenSharp9','Dominant seventh sharp nine','7#9',[0,3,4,7,10],['R','#9','3','5','b7']),
+  mk12Chord('augAddFlat13','Augmented flat 13','aug7#11',[0,4,6,8,10],['R','3','#11','#5','b7']),
+  mk12Chord('maj9','Major ninth','maj9',[0,2,4,7,11],['R','9','3','5','7']),
+  mk12Chord('dom9','Dominant ninth','9',[0,2,4,7,10],['R','9','3','5','b7']),
+  mk12Chord('min9','Minor ninth','m9',[0,2,3,7,10],['R','9','b3','5','b7']),
+  mk12Chord('maj11','Major eleventh','maj11',[0,2,4,5,7,11],['R','9','3','11','5','7']),
+  mk12Chord('dom11','Dominant eleventh','11',[0,2,4,5,7,10],['R','9','3','11','5','b7']),
+  mk12Chord('min11','Minor eleventh','m11',[0,2,3,5,7,10],['R','9','b3','11','5','b7']),
+  mk12Chord('maj13','Major thirteenth','maj13',[0,2,4,7,9,11],['R','9','3','5','13','7']),
+  mk12Chord('dom13','Dominant thirteenth','13',[0,2,4,7,9,10],['R','9','3','5','13','b7']),
+  mk12Chord('min13','Minor thirteenth','m13',[0,2,3,7,9,10],['R','9','b3','5','13','b7']),
+  mk12Chord('lydian','Lydian chord','Lydian',[0,4,6,7,11],['R','3','#11','5','7']),
+  mk12Chord('altered','Altered dominant','alt',[0,1,3,6,8,10],['R','b9','#9','b5','#5','b7']),
+  mk12Chord('quartal','Quartal stack','quartal',[0,5,10],['R','4','b7']),
+  mk12Chord('quintal','Quintal stack','quintal',[0,7,14],['R','5','9']),
+  {id:'harm456',title:'Harmonic 4:5:6 major',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','3/2'],toneLabels:['4','5','6'],semitones:[0,4,7]},
+  {id:'harm567',title:'Harmonic 5:6:7 minor-sept',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','7/5'],toneLabels:['5','6','7'],semitones:[0,3,10]},
+  {id:'harm6810',title:'Harmonic 6:8:10 power',symbol:'',family:'Harmonic/JI',ratios:['1','4/3','5/3'],toneLabels:['6','8','10'],semitones:[0,5,9]},
+  {id:'otonal8111314',title:'Otonal 8:11:13:14',symbol:'',family:'Harmonic/JI',ratios:['1','11/8','13/8','7/4'],toneLabels:['8','11','13','14']},
+  {id:'jiMajor',title:'Just major 1:5/4:3/2',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','3/2'],toneLabels:['1','5/4','3/2'],semitones:[0,4,7]},
+  {id:'jiMinor',title:'Just minor 1:6/5:3/2',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','3/2'],toneLabels:['1','6/5','3/2'],semitones:[0,3,7]},
+  {id:'jiMinorSeventh',title:'Just minor seventh 1:6/5:3/2:7/4',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','3/2','7/4'],toneLabels:['1','6/5','3/2','7/4'],semitones:[0,3,7,10]},
+  {id:'jiMinorMajor',title:'Just minor-major 1:6/5:3/2:15/8',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','3/2','15/8'],toneLabels:['1','6/5','3/2','15/8'],semitones:[0,3,7,11]},
+  {id:'jiDominant7',title:'Just dominant seventh 1:5/4:3/2:7/4',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','3/2','7/4'],toneLabels:['1','5/4','3/2','7/4'],semitones:[0,4,7,10]},
+  {id:'septimalMajor',title:'Septimal major 1:5/4:7/5',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','7/5'],toneLabels:['1','5/4','7/5'],semitones:[0,4,9]},
+  {id:'septimalMinor',title:'Septimal minor 1:6/5:7/4',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','7/4'],toneLabels:['1','6/5','7/4'],semitones:[0,3,10]},
+  {id:'undecimalAug',title:'Undecimal augmented 1:5/4:11/8',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','11/8'],toneLabels:['1','5/4','11/8'],semitones:[0,4,8]},
+  {id:'otonal6911',title:'Otonal 6:9:11',symbol:'',family:'Harmonic/JI',ratios:['1','3/2','11/6'],toneLabels:['6','9','11'],semitones:[0,7,10]}
+];
+function chordLines(def,mask){
+  if(!def) return '';
+  const bits=(typeof mask==='string'&&mask.length===def.ratios.length)?mask:'1'.repeat(def.ratios.length);
+  const out=[];
+  for(let i=0;i<def.ratios.length;i++){
+    if(bits[i]!=='1') continue;
+    const lbl=(def.toneLabels&&def.toneLabels[i])||'';
+    out.push({ratio:def.ratios[i],label:lbl,val:tryEvalRatio(def.ratios[i])||Infinity});
+  }
+  out.sort((a,b)=>a.val-b.val);
+  return out.length?out.map(e=>e.label?`${e.ratio}, , ${e.label}`:e.ratio).join('\n'):'1';
+}
+const CHORD_GROUPS=[['Chords (12-TET)',{}],['Chords (Harmonic/JI)',{}]];
+const PRESET_REPEAT={};
+for(const c of CHORD_LIBRARY){
+  const grp=c.family==='12-TET'?CHORD_GROUPS[0][1]:CHORD_GROUPS[1][1];
+  grp[c.title]=chordLines(c);
+  const mx=Math.max(...c.ratios.map(r=>tryEvalRatio(r)||0));
+  if(mx>=2) PRESET_REPEAT[c.title]=2;
+}
+for(const g of CHORD_GROUPS) PRESET_GROUPS.push(g);
 const PRESETS={};
 for(const [,items] of PRESET_GROUPS) Object.assign(PRESETS,items);
+const CHORD_IDENTIFY=new Map();
+for(const c of CHORD_LIBRARY){
+  if(c.family!=='12-TET'||!Array.isArray(c.semitones)||c.semitones.length<3) continue;
+  const set=[...new Set(c.semitones.map(s=>((s%12)+12)%12))].sort((a,b)=>a-b);
+  const key=set.join(',');
+  if(!CHORD_IDENTIFY.has(key)) CHORD_IDENTIFY.set(key,[]);
+  CHORD_IDENTIFY.get(key).push(c);
+}
 const PART_PRESETS={
   saw:[1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(3),d:0})),
   square:[1,0,1/3,0,1/5,0,1/7,0].map((g,i)=>({r:i+1,g:+g.toFixed(3),d:0})),
@@ -822,14 +912,21 @@ function genRowPoints(v,row){
         tone:k}); }
   } else {
     let R=[]; try{ R=parseRatios(row.ratiosTxt); }catch(e){ row._err=row._err||e.message; }
-    const ro=Math.max(1,row.repeatOct||1);
+    const ro=Number(row.repeatOct)||0;
     if(R.length){
-      const mn=Math.min(...R.map(r=>r.v)), mx=Math.max(...R.map(r=>r.v));
-      const k0=Math.ceil(Math.log2(lo/(f0*mx))/ro)-1, k1=Math.floor(Math.log2(hi/(f0*mn))/ro)+1;
-      if(k1-k0<200) for(let k=k0;k<=k1;k++){ const base=f0*Math.pow(2,ro*k);
-        for(const r of R){ const f=base*r.v; if(f<lo||f>hi) continue;
-          out.push({f,mult:Math.pow(2,ro*k)*r.v,label:r.label||r.s,
-            spawn:'*('+r.s+')'+(k?'*2^('+(ro*k)+')':''),tone:r.idx,color:r.color}); } }
+      if(ro<=0){
+        for(const r of R){
+          const f=f0*r.v; if(f<lo||f>hi) continue;
+          out.push({f,mult:r.v,label:r.label||r.s,spawn:'*('+r.s+')',tone:r.idx,color:r.color});
+        }
+      }else{
+        const mn=Math.min(...R.map(r=>r.v)), mx=Math.max(...R.map(r=>r.v));
+        const k0=Math.ceil(Math.log2(lo/(f0*mx))/ro)-1, k1=Math.floor(Math.log2(hi/(f0*mn))/ro)+1;
+        if(k1-k0<200) for(let k=k0;k<=k1;k++){ const base=f0*Math.pow(2,ro*k);
+          for(const r of R){ const f=base*r.v; if(f<lo||f>hi) continue;
+            out.push({f,mult:Math.pow(2,ro*k)*r.v,label:r.label||r.s,
+              spawn:'*('+r.s+')'+(k?'*2^('+(ro*k)+')':''),tone:r.idx,color:r.color}); } }
+      }
     }
   }
   return out;
@@ -918,7 +1015,7 @@ function envOf(row){
   if(!row||!row.adsr) return g; const o=row.adsr;
   return { a:o.a??g.a, d:o.d??g.d, s:o.s??g.s, r:o.r??g.r };
 }
-function startVoice(key,f,row){
+function startVoice(key,f,row,padKey){
   ensureAudio();
   const ex=voices.get(key);
   if(ex){
@@ -952,7 +1049,7 @@ function startVoice(key,f,row){
     const o=actx.createOscillator(); o.type=wv; o.frequency.value=f;
     o.connect(g); o.start(); oscs.push(o);
   }
-  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,sus:false,ord:++voiceOrder});
+  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder});
   noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
   midiNoteOn(key,f);
 }
@@ -1148,7 +1245,135 @@ function formatIntervalPair(f1,f2){
   const approxLabel=showBestRatio?`${name} (${best.ratio})`:name;
   return {short:ratioCents,long:`${left} ${ratioCents} <span class="dim">≈ ${escHtml(approxLabel)} ${offS}c</span>`};
 }
+function pitchClassOfFreq(f){
+  const m=Math.round(69+12*Math.log2(f/settings.A4));
+  return ((m%12)+12)%12;
+}
+function chordFitError(voicesAsc,rootPc,semitones){
+  let sum=0;
+  for(const v of voicesAsc){
+    const mf=69+12*Math.log2(v.v.f/settings.A4);
+    const m0=Math.round(mf);
+    let best=Infinity;
+    for(const s of semitones){
+      const tonePc=(rootPc+s)%12;
+      const k0=Math.round((m0-tonePc)/12);
+      for(let dk=-1;dk<=1;dk++){
+        const target=tonePc+12*(k0+dk);
+        const e=Math.abs(mf-target);
+        if(e<best) best=e;
+      }
+    }
+    sum+=best*100;
+  }
+  return sum/voicesAsc.length;
+}
+function harmonicChordMatch(voicesArr){
+  let best=null;
+  const voiceCount=voicesArr.length;
+  for(const rootVoice of voicesArr){
+    for(const def of CHORD_LIBRARY){
+      if(def.family!=='Harmonic/JI'||!Array.isArray(def.ratios)||def.ratios.length<3) continue;
+      const ratios=[];
+      for(const s of def.ratios){
+        const r=tryEvalRatio(s);
+        if(!(r>0&&isFinite(r))) return null;
+        ratios.push(r);
+      }
+      let rootSeen=false;
+      const used=new Set();
+      const errors=[];
+      for(let ri=0;ri<ratios.length;ri++){
+        let bestVoice=null, bestErr=Infinity;
+        for(let vi=0;vi<voicesArr.length;vi++){
+          if(used.has(vi)) continue;
+          const ratio=voicesArr[vi].v.f/rootVoice.v.f;
+          const logErr=1200*Math.log2(ratio/ratios[ri]);
+          let err=Math.abs(logErr);
+          for(let oct=-3;oct<=3;oct++){
+            const oe=Math.abs(logErr-1200*oct);
+            if(oe<err) err=oe;
+          }
+          if(err<bestErr){ bestErr=err; bestVoice=vi; }
+        }
+        if(bestVoice==null) continue;
+        if(ri===0&&voicesArr[bestVoice]!==rootVoice) continue;
+        if(bestErr>8) continue;
+        if(ri===0) rootSeen=true;
+        used.add(bestVoice);
+        errors.push(bestErr);
+      }
+      if(!rootSeen||errors.length!==ratios.length) continue;
+      const avg=errors.reduce((s,e)=>s+e,0)/errors.length;
+      const max=Math.max(...errors);
+      const cand={def,rootVoice,err:avg,max,len:ratios.length,extraAbs:Math.abs(voiceCount-ratios.length),
+        members:[...used].map(i=>voicesArr[i].v.padKey||voicesArr[i].key)};
+      if(!best
+        || cand.extraAbs<best.extraAbs
+        || (cand.extraAbs===best.extraAbs && (
+          cand.max<best.max-0.1
+          || (Math.abs(cand.max-best.max)<0.1 && (
+            cand.err<best.err-0.1
+            || (Math.abs(cand.err-best.err)<0.1 && cand.len>best.len)
+          ))
+        ))) best=cand;
+    }
+  }
+  if(!best||best.max>8) return null;
+  const rootPc=pitchClassOfFreq(best.rootVoice.v.f);
+  const slashPc=pitchClassOfFreq(voicesArr[0].v.f);
+  const slash=slashPc!==rootPc?'/'+PC_SHARP[slashPc]:'';
+  return {
+    name:PC_SHARP[rootPc]+' '+best.def.title+slash,
+    title:best.def.title,
+    err:best.err,
+    exact:best.max<=1,
+    members:best.members
+  };
+}
+function detectActiveChord(){
+  if(voices.size<3) return '';
+  const arr=[...voices.entries()].map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
+  const harmonic=harmonicChordMatch(arr);
+  if(harmonic) return harmonic;
+  const pcs=[...new Set(arr.map(v=>pitchClassOfFreq(v.v.f)))];
+  if(pcs.length<3) return '';
+  let best=null;
+  for(const rootPc of pcs){
+    const rel=[...new Set(pcs.map(pc=>((pc-rootPc+12)%12)))].sort((a,b)=>a-b);
+    const defs=CHORD_IDENTIFY.get(rel.join(','));
+    if(!defs) continue;
+    for(const def of defs){
+      const err=chordFitError(arr,rootPc,def.semitones);
+      const toneSet=new Set(def.semitones.map(s=>((rootPc+s)%12+12)%12));
+      const members=arr.filter(x=>toneSet.has(pitchClassOfFreq(x.v.f))).map(x=>x.v.padKey||x.key);
+      const cand={rootPc,def,err,members};
+      if(!best
+        || cand.members.length>best.members.length
+        || (cand.members.length===best.members.length&&(
+          cand.err<best.err-0.01
+          || (Math.abs(cand.err-best.err)<0.01&&cand.def.semitones.length>best.def.semitones.length)
+        ))) best=cand;
+    }
+  }
+  const tol=Math.max(1,Math.min(200,+settings.chordMatchTol||35));
+  if(!best||best.err>tol||best.members.length<3) return '';
+  const bassPc=pitchClassOfFreq(arr[0].v.f);
+  const slash=bassPc!==best.rootPc?'/'+PC_SHARP[bassPc]:'';
+  const shortName=best.def.symbol?(PC_SHARP[best.rootPc]+best.def.symbol):(PC_SHARP[best.rootPc]+' '+best.def.title);
+  return {name:shortName+slash,title:best.def.title,err:best.err,exact:best.err<=1,members:best.members};
+}
+function identifyActiveChord(){
+  const chord=detectActiveChord();
+  if(!chord) return '';
+  const approx=!chord.exact;
+  const detail=approx?` <span class="dim">~${chord.err.toFixed(1)}c avg</span>`:'';
+  const cls=approx?'dim':'';
+  return `Chord: <b class="${cls}">${escHtml(chord.name)}</b> <span class="dim">(${escHtml(chord.title)})</span>${detail}`;
+}
 function intervalText(){
+  const chord=identifyActiveChord();
+  if(chord) return chord;
   if(noteHist.length<2) return '';
   const f1=noteHist[noteHist.length-2].f, f2=noteHist[noteHist.length-1].f;
   return formatIntervalPair(f1,f2).long;
@@ -1681,7 +1906,7 @@ function drawCursorLine(ctx,x,color,alpha,top,bottom){
 }
 function drawChordIntervals(v){
   if(voices.size<2) return;
-  const pts=[...voices.values()].map(vv=>{
+  const pts=[...voices.entries()].map(([key,vv])=>{
     const x=xToPxV(v,Math.log2(vv.f));
     let y=v.rh+18;
     let best=null, bd=Infinity;
@@ -1700,7 +1925,7 @@ function drawChordIntervals(v){
       }
     }
     if(best) y=best.y;
-    return {f:vv.f,x,y};
+    return {f:vv.f,x,y,key:vv.padKey||key};
   }).filter(p=>p.x>=0&&p.x<=v.W).sort((a,b)=>(a.x-b.x)||(a.y-b.y));
   if(pts.length<2) return;
   const ctx=v.ctx;
@@ -1711,7 +1936,7 @@ function drawChordIntervals(v){
     const th=14;
     const overlap=(tx,ty)=>{
       for(const b of occupied){
-        if(tx< b.x2&&tx+tw>b.x1&&ty<b.y2&&ty+th>b.y1) return true;
+        if(tx<b.x2&&tx+tw>b.x1&&ty<b.y2&&ty+th>b.y1) return true;
       }
       return false;
     };
@@ -1720,17 +1945,57 @@ function drawChordIntervals(v){
       const candidates=[ty-step*16,ty+step*16];
       for(const cy of candidates){
         if(cy<v.rh+2||cy+th>v.H) continue;
-        const tx=cx-tw/2;
+        const tx=Math.max(4,Math.min(v.W-tw-4,cx-tw/2));
         if(!overlap(tx,cy)){
           occupied.push({x1:tx,x2:tx+tw,y1:cy,y2:cy+th});
           return {x:tx,y:cy,w:tw,h:th};
         }
       }
     }
-    const tx=cx-tw/2;
+    const tx=Math.max(4,Math.min(v.W-tw-4,cx-tw/2));
     occupied.push({x1:tx,x2:tx+tw,y1:v.rh+2,y2:v.rh+2+th});
     return {x:tx,y:v.rh+2,w:tw,h:th};
   };
+  const chord=detectActiveChord();
+  const chordKeys=chord&&Array.isArray(chord.members)?new Set(chord.members):null;
+  const chordPts=chordKeys?pts.filter(p=>chordKeys.has(p.key)):pts;
+  if(chord&&chordPts.length>=3){
+    const lo=chordPts.reduce((a,b)=>a.f<=b.f?a:b);
+    const hi=chordPts.reduce((a,b)=>a.f>=b.f?a:b);
+    const cx=(lo.x+hi.x)/2;
+    const approx=!chord.exact;
+    const txt=approx?`${chord.name} ~${chord.err.toFixed(1)}c`:chord.name;
+    const preferredY=Math.max(v.rh+18,Math.min(lo.y,hi.y)-28);
+    const box=placeLabel(cx,preferredY,txt);
+    const labelCy=box.y+box.h/2;
+    const labelCx=box.x+box.w/2;
+    ctx.save();
+    ctx.strokeStyle=approx?'rgba(64,230,255,.48)':'rgba(64,230,255,.92)';
+    ctx.lineWidth=1.5;
+    ctx.font='600 10px system-ui';
+    const tw=box.w, th=box.h;
+    const tx=box.x, ty=box.y;
+
+    // One quadratic arc spans the chord; its midpoint is the label centre.
+    const ctrlX=2*labelCx-0.5*(lo.x+hi.x);
+    const ctrlY=2*labelCy-0.5*(lo.y+hi.y);
+    ctx.beginPath();
+    ctx.moveTo(lo.x,lo.y);
+    ctx.quadraticCurveTo(ctrlX,ctrlY,hi.x,hi.y);
+    ctx.stroke();
+
+    ctx.fillStyle=approx?'rgba(10,16,20,.82)':'rgba(10,16,20,.94)';
+    ctx.fillRect(tx,ty,tw,th);
+    ctx.strokeStyle=approx?'rgba(64,230,255,.48)':'rgba(64,230,255,.92)';
+    ctx.lineWidth=1;
+    ctx.strokeRect(tx+.5,ty+.5,tw-1,th-1);
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillStyle=approx?'rgba(132,205,214,.72)':'rgba(132,240,255,.98)';
+    ctx.fillText(txt,tx+tw/2,ty+th/2);
+    ctx.restore();
+    return;
+  }
   let lane=0;
   for(let i=0;i<pts.length;i++){
     for(let j=i+1;j<pts.length;j++){
@@ -1742,14 +2007,15 @@ function drawChordIntervals(v){
         const cy=(yTop+yBottom)/2;
         const t=formatIntervalPair(a.f,b.f).short;
         const box=placeLabel(side,cy-7,t);
-        const targetX=box.x+box.w/2;
-        const ctrlX=2*targetX-a.x;
+        const targetX=box.x+box.w/2, targetY=box.y+box.h/2;
+        const ctrlX=2*targetX-0.5*(a.x+b.x);
+        const ctrlY=2*targetY-0.5*(yTop+yBottom);
         ctx.save();
         ctx.strokeStyle='rgba(255,255,255,.42)';
         ctx.lineWidth=1.15;
         ctx.beginPath();
         ctx.moveTo(a.x,yTop);
-        ctx.quadraticCurveTo(ctrlX,cy,a.x,yBottom);
+        ctx.quadraticCurveTo(ctrlX,ctrlY,a.x,yBottom);
         ctx.stroke();
         ctx.fillStyle='rgba(10,12,20,.88)';
         ctx.fillRect(box.x,box.y,box.w,box.h);
@@ -1765,14 +2031,15 @@ function drawChordIntervals(v){
       const cx=(a.x+b.x)/2;
       const t=formatIntervalPair(a.f,b.f).short;
       const box=placeLabel(cx,peak-15,t);
-      const targetY=box.y+box.h+2;
-      const ctrlY=2*(targetY-0.25*(a.y+b.y));
+      const targetX=box.x+box.w/2, targetY=box.y+box.h/2;
+      const ctrlX=2*targetX-0.5*(a.x+b.x);
+      const ctrlY=2*targetY-0.5*(a.y+b.y);
       ctx.save();
       ctx.strokeStyle='rgba(255,255,255,.42)';
       ctx.lineWidth=1.15;
       ctx.beginPath();
       ctx.moveTo(a.x,a.y);
-      ctx.quadraticCurveTo(cx,ctrlY,b.x,b.y);
+      ctx.quadraticCurveTo(ctrlX,ctrlY,b.x,b.y);
       ctx.stroke();
       ctx.fillStyle='rgba(10,12,20,.88)';
       ctx.fillRect(box.x,box.y,box.w,box.h);
@@ -1790,12 +2057,25 @@ function drawView(v){
   const ctx=v.ctx;
   ctx.fillStyle='#0a0d12'; ctx.fillRect(0,0,W,H);
   const actFs=[...voices.values()].map(vv=>vv.logf);
+  const activeChord=detectActiveChord();
+  const activeChordKeys=new Set(activeChord&&Array.isArray(activeChord.members)?activeChord.members:[]);
+  const chordFs=(activeChord&&Array.isArray(activeChord.members))
+    ?activeChord.members.map(k=>voices.get(k)).filter(Boolean).map(vv=>Math.log2(vv.f))
+    :[];
   const actC=new Float32Array(v.pts.length).fill(Infinity);
+  const chordC=new Float32Array(v.pts.length).fill(Infinity);
   if(actFs.length){
     for(let i=0;i<v.pts.length;i++){
       let m=Infinity; const lf=v.pts[i].logf;
       for(const af of actFs){ const c=Math.abs(lf-af)*1200; if(c<m)m=c; }
       actC[i]=m;
+    }
+  }
+  if(chordFs.length){
+    for(let i=0;i<v.pts.length;i++){
+      let m=Infinity; const lf=v.pts[i].logf;
+      for(const af of chordFs){ const c=Math.abs(lf-af)*1200; if(c<m)m=c; }
+      chordC[i]=m;
     }
   }
   const pendKeys=(pendingPad&&!pendingShift)
@@ -1827,6 +2107,13 @@ function drawView(v){
         ctx.fillStyle='rgba(255,255,255,'+a.toFixed(3)+')'; ctx.fill();
       }
     }
+    if(activeChordKeys.has(v.pts[i].key)){
+      ctx.fillStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.16)':'rgba(64,230,255,.30)';
+      ctx.fill();
+      ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
+      ctx.lineWidth=1.8;
+      ctx.stroke();
+    }
   }
   ctx.strokeStyle='rgba(8,10,16,.55)'; ctx.lineWidth=1;
   for(let i=0;i<v.pts.length;i++){
@@ -1838,6 +2125,11 @@ function drawView(v){
     const p=v.pts[i], cm=actC[i];
     if(cm<=EXACT_C){ ctx.strokeStyle='#ffd700'; ctx.lineWidth=2; strokeCell(v,i); }
     else if(settings.haloOn&&cm<=NEAR_C){ ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.2; strokeCell(v,i); }
+    if(activeChordKeys.has(p.key)){
+      ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
+      ctx.lineWidth=2.6;
+      strokeCell(v,i);
+    }
     if(pendKeys&&pendKeys.has(p.key)){ ctx.save(); ctx.setLineDash([4,3]);
       ctx.strokeStyle='#ff5d73'; ctx.lineWidth=2; strokeCell(v,i); ctx.restore(); }
   }
@@ -1878,7 +2170,6 @@ function drawView(v){
       }
     }
   }
-  if(settings.chordArcsOn!==false) drawChordIntervals(v);
   const drawn=new Uint8Array(v.pts.length);
   if(v.hasMulti){
     for(const members of v.grpMembers.values()){
@@ -1911,6 +2202,7 @@ function drawView(v){
     if(drawn[i]) continue;
     drawPadLabel(v,[v.fills[i]],v.pts[i],padChar.get(v.pts[i].key));
   }
+  if(settings.chordArcsOn!==false) drawChordIntervals(v);
   ctx.strokeStyle='rgba(255,255,255,.07)'; ctx.lineWidth=1;
   v.rows.forEach((r,i)=>{ const y=v.ltops[i]+r.height;
     if(y>rh&&y<H){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); } });
@@ -2445,7 +2737,7 @@ function touchRow(row,f,suffix){
 }
 function pressPad(pt,vkey){
   touchRow(pt.row,pt.f,pt.spawn||'');
-  if(!pt.row.mute) startVoice(vkey,pt.f,pt.row);
+  if(!pt.row.mute) startVoice(vkey,pt.f,pt.row,pt.key);
   drawAll();
   scheduleGeom();
   updateReadout();
@@ -2476,8 +2768,8 @@ function playBinding(baseKey,b){
     ids.push(vk);
     if(t.row){
       touchRow(t.row,t.f,t.suffix);
-      if(!t.row.mute) startVoice(vk,t.f,t.row);
-    } else startVoice(vk,t.f,null);
+      if(!t.row.mute) startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult);
+    } else startVoice(vk,t.f,null,null);
   }
   bindingActive.set(baseKey,ids);
   drawAll(); scheduleGeom(); updateReadout();
@@ -2871,12 +3163,12 @@ function openHelpModal(){
    ['Row settings','harmonic','Harmonic ladder','<h3>Harmonic ladder</h3><p>The ladder places integer multiples above f₀ and their reciprocal ratios below it: <code>×1, ×2, ×3…</code> and <code>÷2, ÷3…</code>.</p><h4>Fineness 1/n</h4><p>Fineness inserts subdivisions without creating an expanding hole around the root. For 1/2, the sequence is <code>×1, ×3/2, ×2, ×5/2…</code>, mirrored as <code>÷3/2, ÷2, ÷5/2…</code>. This is useful for overtone-series studies and for instrument/fingering demonstrations.</p>'],
    ['Row settings','cloud','Harmonic 2D cloud','<h3>Harmonic 2D cloud</h3><p>The cloud lays out a true lattice at <code>f₀·a·2ᵇ</code>. Several points can have the same frequency at different vertical positions, so octave-related points form shaped, partially merged Voronoi regions.</p><ul><li><b>a max</b>: maximum harmonic component, up to 1024 (default 32).</li><li><b>Y curve γ</b>: redistributes vertical spacing; smaller values spread fine divisions, larger values compress them.</li><li><b>Subharmonics</b>: mirrors <code>f₀·2ᵇ/a</code> below the centre. With it off, the overtone arc uses the full lane.</li></ul>'],
    ['Row settings','chromatic','Chromatic','<h3>Chromatic equal divisions</h3><p>The row generates <code>f₀·2^(k/steps)</code>. Tone zero is f₀; surrounding pads are labelled by positive and negative step offsets.</p><p>Steps/octave ranges from 2 to 31. Use 12 for 12-TET, or 19/22 and similar divisions to study nonstandard equal temperaments. A chromatic row with a 12-step piano light/dark pattern makes a conventional keyboard reference.</p>'],
-   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label]]</code>. Ratios are unitless multipliers of f₀. Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, and harmonic segments.</li></ul><p><b>Repeat every (oct)</b> controls the octave period copied across the visible range. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
+   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label]]</code>. Ratios are unitless multipliers of f₀. Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Enable notes</b> checkboxes are generated from the current explicit list (including presets), so you can quickly disable entries for voicings.</p><p><b>Repeat every (oct)</b> controls octave copying across the visible range, and can be turned off for a single-octave template. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
    ['Row settings','appearance','Colour & patterns','<h3>Colour &amp; light/dark patterns</h3><p>Base hue follows the frequency’s position in an octave. <b>Colour mix</b> blends from rainbow toward the row swatch; an explicit pad’s own colour replaces that endpoint when present.</p><p>The light/dark pattern has a selectable length, a strength/opacity control, and up to 64 clickable swatches. Tone index means the harmonic in a ladder/cloud, the step offset in a chromatic row, or the list position in an explicit row. This lets piano patterns, odd-harmonic patterns, and custom repeating layouts share the same mechanism.</p>'],
    ['Row settings','links','Links & repetition','<h3>Links &amp; repetition</h3><p>Rows can reference another row ID or a group in f₀. The result is the referenced row’s/group’s last-played pitch, so muted controller rows can retune an entire instrument.</p><p>Group names are comma-separated memberships. Group references work across tabs. Renaming a row updates expressions and bindings; deleting a row substitutes its f₀ expression where possible. Explicit-ratio rows have a separate octave repeat control, so repeated scale copies need not be typed manually.</p>'],
    ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The custom-partial editor creates additive sine components at arbitrary ratios to f₀. Each partial has gain and an optional decay: ratios can be integer harmonics or irrational numbers for bell/rod-like spectra. Saw, square, triangle, bell, rod, and other presets provide starting points.</p>'],
    ['Global settings','tuning','Tuning & synth','<h3>Tuning &amp; global synth</h3><h4>A4 reference</h4><p>A4 sets the absolute conversion for note names, 12-TET annotations, and frequency labels. Changing it retunes note-name expressions without changing ratio-only arithmetic.</p><h4>Default sound</h4><p>Wave, partials, volume, and ADSR provide the inherited instrument for rows without overrides. Attack/decay/release are seconds/ms controls; sustain is a percentage level. Custom partial ratios and decays are per-component, not forced to integer harmonics.</p>'],
-   ['Global settings','visual','Spectrum & guides','<h3>Spectrum &amp; guides</h3><p>The FFT is drawn behind the 12-TET ruler using the active view’s logarithmic frequency range. Larger FFT sizes give better low-frequency precision but update more slowly.</p><ul><li><b>Freq cursor:</b> a vertical line at every sounding fundamental.</li><li><b>Partials:</b> optional differently coloured lines for the actual sounding partials.</li><li><b>Chord arcs:</b> show/hide interval overlays for active chords.</li><li><b>Halo:</b> shows nearby pad frequencies out to a cents radius, separately from exact matches.</li><li><b>Voronoi bias:</b> changes the importance of vertical vs horizontal distance when partitioning pads.</li><li><b>Cents digits:</b> controls display precision; entering c or ¢ works in fields.</li></ul>'],
+   ['Global settings','visual','Spectrum & guides','<h3>Spectrum &amp; guides</h3><p>The FFT is drawn behind the 12-TET ruler using the active view’s logarithmic frequency range. Larger FFT sizes give better low-frequency precision but update more slowly.</p><ul><li><b>Freq cursor:</b> a vertical line at every sounding fundamental.</li><li><b>Partials:</b> optional differently coloured lines for the actual sounding partials.</li><li><b>Chord arcs:</b> show/hide interval overlays for active chords.</li><li><b>Chord match tol:</b> average-cents threshold for approximate chord identification before labels are suppressed.</li><li><b>Halo:</b> shows nearby pad frequencies out to a cents radius, separately from exact matches.</li><li><b>Voronoi bias:</b> changes the importance of vertical vs horizontal distance when partitioning pads.</li><li><b>Cents digits:</b> controls display precision; entering c or ¢ works in fields.</li></ul>'],
    ['Global settings','scope','Oscilloscope','<h3>Oscilloscope</h3><p>The scope can trigger on either zero-crossing direction, the first or last note played, or the lowest or highest live chord note. Crossing triggers measure their actual event frequency from the signal; note triggers use that note’s frequency.</p><p>A damped phase lock decimates trigger events to about 30 traces per second while centering a trigger event on the display. Hysteresis rejects chatter around zero, and phosphor decay blends successive captures for an analog-style trail.</p>'],
    ['Global settings','midiout','MIDI output','<h3>MIDI output</h3><p>MIDI pitch is nominally 12-TET, and pitch bend is a <em>channel-wide</em> controller. If two simultaneous notes use different microtonal bends, one shared channel would move both notes. MPE mode therefore allocates a fresh channel to each live note (channels 2–16), so every note can carry its own note number and bend.</p><p><b>Bend range</b> must match the receiving synth’s range. Larger ranges permit wider microtonal and glissando excursions, but reduce bend resolution. If the receiver has only conventional monophonic MIDI, use Monophonic mode and choose the hardware’s listening channel; notes are legato and bend is shared, as a last-resort approximation.</p>'],
    ['Global settings','midiin','MIDI input & bindings','<h3>MIDI input &amp; bindings</h3><p>Choose an input and an incoming channel (or Omni). In Assign mode, select a pad and play a MIDI key to bind that note exactly like a computer letter. A normal binding follows the target row as it retunes; Shift makes it fixed frequency.</p><p>This supports controller workflows: bind a MIDI note to a muted root pad, reference that pad from another row, then bind a second register of notes to pads on the follower row. The first note silently retunes the follower, while the others perform on it.</p><p>MIDI input bindings and MIDI output targets are independent choices, so the same hardware can be used for input, output, or split roles on different channels.</p>'],
@@ -2906,6 +3198,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
+   ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
    ['21.4','Interval/readout & cloud polish',['Interval readout gained reduced rational ratios with cents+octave formatting and exact-vs-approx naming.','Cloud Y-curve edits refresh the canvas while editing row settings.','Custom partial preset controls and cloud a-max quick presets were refined.']],
    ['21.3','Help & navigation refresh',['Help moved to a responsive two-pane topic tree with focused Row Settings and Global Settings sections.','Added MIDI output rationale for channel-per-note pitch bend behavior.','Expanded row documentation coverage and improved wheel/touchpad vertical scrolling controls.','Rows and Sliders toolbar toggles now show enabled state.']],
@@ -2933,11 +3226,11 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
-      <li><b>Expanded scope triggers</b> — Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.</li>
-      <li><b>Stable 30-trace capture</b> — The scope measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.</li>
-      <li><b>Analog persistence</b> — Adjustable phosphor decay blends successive captures for a controllable afterglow.</li>
-      <li><b>Crossing hysteresis</b> — A dedicated zero-crossing hysteresis control suppresses noisy trigger chatter.</li>
-      <li><b>Dedicated scope settings</b> — Oscilloscope controls now live in their own settings section and help topic.</li>
+      <li><b>Shared chord engine</b> — Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.</li>
+      <li><b>Explicit ratio voicing workflow</b> — Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.</li>
+      <li><b>Harmonic-first identification</b> — Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.</li>
+      <li><b>Adjustable match tolerance</b> — Global settings now include chord-match tolerance (average cents) for controlling when approximate names appear.</li>
+      <li><b>Chord-aware canvas overlays</b> — Chord arcs now use collision-aware label placement, plus cyan member highlighting to distinguish notes included in the recognized chord from extra notes.</li>
     </ul>
     <div class="mhelp" style="margin-left:18px">This latest release note is shown once for each ScaleLab version.</div>
     <section class="releaseHistory"><h3>Earlier versions</h3>
@@ -3053,7 +3346,14 @@ function openRowModal(r){
     <div class="frow" data-t="explicit"><label>Preset</label><select id="mPreset"><option value="">— choose —</option>
       ${PRESET_GROUPS.map(([g,items])=>`<optgroup label="${g}">${Object.keys(items).map(k=>`<option>${k}</option>`).join('')}</optgroup>`).join('')}
     </select></div>
-    <div class="frow" data-t="explicit"><label>Repeat every (oct)</label><input type="number" id="mRep" min="1" max="8" value="${r.repeatOct||1}"></div>
+    <div class="frow" data-t="explicit" id="mExplicitNotesRow" style="display:none"><label>Enable notes</label>
+      <div id="mExplicitNotes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
+    </div>
+    <div class="mhelp" data-t="explicit" id="mExplicitHelp" style="display:none">checkboxes are generated from the current explicit list (including presets) and can quickly disable entries for voicings</div>
+    <div class="frow" data-t="explicit"><label>Repeat every (oct)</label>
+      <input type="checkbox" id="mRepOn"${(r.repeatOct||0)>0?' checked':''} title="When off, use one octave-only chord template">
+      <input type="number" id="mRep" min="1" max="8" value="${Math.max(1,r.repeatOct||1)}">
+    </div>
   </section>
   <section class="msec"><h3 class="msecT">Visuals &amp; interaction</h3>
     <div class="frow"><label>Muted</label><input type="checkbox" id="mMute"${r.mute?' checked':''}></div>
@@ -3126,7 +3426,7 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=Math.max(1,parseInt($('mRep').value)||1);
+      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
@@ -3167,8 +3467,62 @@ function openRowModal(r){
       box.appendChild(b);
     }
   };
-  $('mType').onchange=()=>{ syncT(); applyPreview(); };
+  let explicitBase=null;
+  let explicitMask='';
+  const ratioLine=e=>{
+    if(e.label&&e.color) return `${e.s}, ${e.color}, ${e.label}`;
+    if(e.label) return `${e.s}, , ${e.label}`;
+    if(e.color) return `${e.s}, ${e.color}`;
+    return e.s;
+  };
+  const syncExplicitMask=(reset=false)=>{
+    const row=$('mExplicitNotesRow');
+    const help=$('mExplicitHelp');
+    const box=$('mExplicitNotes');
+    if($('mType').value!=='explicit'){
+      row.style.display='none';
+      help.style.display='none';
+      box.innerHTML='';
+      return;
+    }
+    let parsed;
+    try{ parsed=parseRatios($('mRat').value); }
+    catch(e){ row.style.display='none'; help.style.display='none'; box.innerHTML=''; return; }
+    const changed=!explicitBase||explicitBase.length!==parsed.length||
+      explicitBase.some((x,i)=>x.s!==parsed[i].s||x.color!==parsed[i].color||x.label!==parsed[i].label);
+    if(reset||changed){
+      explicitBase=parsed.map(e=>({s:e.s,color:e.color,label:e.label}));
+      explicitMask='1'.repeat(explicitBase.length);
+    }
+    if(!explicitBase||!explicitBase.length){ row.style.display='none'; help.style.display='none'; box.innerHTML=''; return; }
+    if(explicitMask.length!==explicitBase.length||!/^[01]+$/.test(explicitMask)) explicitMask='1'.repeat(explicitBase.length);
+    row.style.display='flex';
+    help.style.display='block';
+    box.innerHTML='';
+    explicitBase.forEach((e,i)=>{
+      const lab=document.createElement('label');
+      lab.style.display='inline-flex';
+      lab.style.alignItems='center';
+      lab.style.gap='4px';
+      const cb=document.createElement('input');
+      cb.type='checkbox';
+      cb.checked=explicitMask[i]==='1';
+      cb.onchange=()=>{
+        const cur=explicitMask.split('');
+        cur[i]=cb.checked?'1':'0';
+        if(!cur.includes('1')){ cb.checked=true; return; }
+        explicitMask=cur.join('');
+        $('mRat').value=explicitBase.filter((_,idx)=>explicitMask[idx]==='1').map(ratioLine).join('\n');
+        applyPreview();
+      };
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(e.label||e.s));
+      box.appendChild(lab);
+    });
+  };
+  $('mType').onchange=()=>{ syncT(); syncExplicitMask(true); applyPreview(); };
   $('mEt').oninput=()=>{ if($('mType').value==='chromatic'&&$('mUsePat').checked){ $('mPatLen').value=defaultPatLen(); renderPat(); } applyPreview(); };
+  $('mRepOn').onchange=e=>{ $('mRep').disabled=!e.target.checked; applyPreview(); };
   $('mUsePat').onchange=e=>{
     const on=e.target.checked;
     $('mPatLenWrap').style.display=on?'inline-flex':'none';
@@ -3204,8 +3558,22 @@ function openRowModal(r){
     if(ev!=='change') el.addEventListener('change',applyPreview);
   });
   syncT();
+  $('mRep').disabled=!$('mRepOn').checked;
   if(r.usePat) renderPat();
-  $('mPreset').onchange=e=>{ if(e.target.value) $('mRat').value=PRESETS[e.target.value]; applyPreview(); };
+  syncExplicitMask(true);
+  $('mPreset').onchange=e=>{
+    const name=e.target.value;
+    if(name){
+      $('mRat').value=PRESETS[name];
+      if(PRESET_REPEAT[name]){
+        $('mRepOn').checked=true;
+        $('mRep').disabled=false;
+        $('mRep').value=PRESET_REPEAT[name];
+      }
+    }
+    syncExplicitMask(true); applyPreview();
+  };
+  $('mRat').addEventListener('input',()=>syncExplicitMask(true));
   modalBody.querySelectorAll('.mAmaxPre').forEach(b=>{ b.onclick=e=>{ e.preventDefault(); $('mAmax').value=b.dataset.v; applyPreview(); }; });
   modalCloseHook=()=>{
     if(committed) return;
@@ -3247,7 +3615,7 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=Math.max(1,parseInt($('mRep').value)||1);
+      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
@@ -3529,6 +3897,7 @@ function openGlobalModal(){
       <input type="checkbox" id="mCurH"${settings.cursorHarm?' checked':''}></div>
     <div class="frow"><label>Chord arcs</label><input type="checkbox" id="mArc"${settings.chordArcsOn!==false?' checked':''}>
       <span style="font-size:.75rem;color:#aab;flex:none">interval overlays</span></div>
+    <div class="frow"><label>Chord match tol</label><input type="number" id="mChordTol" min="1" max="200" step="0.1" value="${(+((settings.chordMatchTol??35).toFixed(1)))}" style="width:72px;flex:none"><span style="font-size:.75rem;color:#aab;flex:none">¢ avg</span></div>
     <div class="frow"><label>Halo</label><input type="checkbox" id="mHalo"${settings.haloOn?' checked':''}>
       <span style="font-size:.75rem;color:#aab;flex:none">range ¢</span>
       <input type="number" id="mHaloC" min="1" max="600" value="${settings.haloCents||50}" style="width:64px;flex:none"></div>
@@ -3631,6 +4000,7 @@ function openGlobalModal(){
   $('mCur').onchange=e=>{ settings.cursor=e.target.checked; drawAll(); };
   $('mCurH').onchange=e=>{ settings.cursorHarm=e.target.checked; drawAll(); };
   $('mArc').onchange=e=>{ settings.chordArcsOn=e.target.checked; drawAll(); };
+  $('mChordTol').onchange=e=>{ settings.chordMatchTol=Math.max(1,Math.min(200,+e.target.value||35)); e.target.value=(+settings.chordMatchTol.toFixed(1)); drawAll(); updateReadout(); };
   $('mHalo').onchange=e=>{ settings.haloOn=e.target.checked; drawAll(); };
   $('mHaloC').onchange=e=>{ settings.haloCents=Math.max(1,Math.min(600,+e.target.value||50)); drawAll(); };
   $('mCD').onchange=e=>{ settings.centDigits=+e.target.value; rebuild(); };
