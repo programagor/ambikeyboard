@@ -69,6 +69,7 @@ body.hideHeaders #headers{display:none;}
 .vpanel{position:absolute;left:0;right:0;overflow:visible;}
 .vcv{position:absolute;top:0;left:0;right:0;width:100%;height:calc(100% - var(--hbh));touch-action:none;display:block;}
 body.hideSliders .vcv{height:100%;}
+.vruler{position:absolute;left:0;right:0;top:0;height:30px;pointer-events:none;z-index:3;display:none;}
 .vhbar{position:absolute;left:0;right:0;bottom:0;height:var(--hbh);background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px;touch-action:none;z-index:2;}
 body.hideSliders .vhbar{display:none;}
 .vhbar .htrack{position:relative;flex:1;height:22px;}
@@ -1381,6 +1382,7 @@ function intervalText(){
 function ensureViewDom(v){
   if(v.panel) return;
   const panel=document.createElement('div'); panel.className='vpanel';
+  const rvEl=document.createElement('canvas'); rvEl.className='vruler';
   const cvEl=document.createElement('canvas'); cvEl.className='vcv';
   const hb=document.createElement('div'); hb.className='vhbar';
   hb.innerHTML=`<button class="vhb bAdd" title="Add row to this view">${ic('plus',11)}</button>
@@ -1391,9 +1393,10 @@ function ensureViewDom(v){
    <button class="vhb bOd" title="Octave down">${ic('chevsL',12)}</button>
    <button class="vhb bOu" title="Octave up">${ic('chevsR',12)}</button>
    <button class="vhb bDel" title="Delete this view (rows move up into the previous view)">${ic('x',11)}</button>`;
-  panel.appendChild(cvEl); panel.appendChild(hb);
+  panel.appendChild(rvEl); panel.appendChild(cvEl); panel.appendChild(hb);
   document.getElementById('viewStack').appendChild(panel);
   v.panel=panel; v.cv=cvEl; v.ctx=cvEl.getContext('2d');
+  v.rv=rvEl; v.rctx=rvEl.getContext('2d');
   v.hb=hb; v.htrack=hb.querySelector('.htrack');
   v.hsel=hb.querySelector('.hsel'); v.hth1=hb.querySelector('.t1'); v.hth2=hb.querySelector('.t2');
   v.bRul=hb.querySelector('.bRul');
@@ -1432,11 +1435,15 @@ function octView(v,d){
 }
 function sizeViewCanvas(v){
   const dpr=window.devicePixelRatio||1;
-  const w=v.cv.clientWidth,h=v.cv.clientHeight;
+  const w=v.cv.clientWidth,h=v.cv.clientHeight, rh=v.rv?v.rv.clientHeight:0;
   if(v.cv.width!==Math.round(w*dpr)||v.cv.height!==Math.round(h*dpr)){
     v.cv.width=Math.round(w*dpr); v.cv.height=Math.round(h*dpr);
   }
+  if(v.rv&&(v.rv.width!==Math.round(w*dpr)||v.rv.height!==Math.round(rh*dpr))){
+    v.rv.width=Math.round(w*dpr); v.rv.height=Math.round(rh*dpr);
+  }
   v.ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(v.rctx) v.rctx.setTransform(dpr,0,0,dpr,0,0);
   v.W=w; v.H=h;
 }
 function computeLayout(){
@@ -1459,6 +1466,21 @@ function computeLayout(){
     v.screenTop=v.top-view.yScroll;
     v.panel.style.top=v.screenTop+'px';
     v.panel.style.height=v.panelH+'px';
+    const rulerY=Math.max(0,Math.min(v.panelH-rulerH, -v.screenTop));
+    if(v.rv){
+      v.rv.style.display=v.rh>0?'block':'none';
+      v.rv.style.top=rulerY+'px';
+    }
+    if(v.hb){
+      const vb=v.screenTop+v.panelH;
+      let hbLocal=v.panelH-HBH;
+      if(vb>0&&v.screenTop<wrapH){
+        const hbScreen=Math.max(0,Math.min(wrapH-HBH, v.screenTop+v.panelH-HBH));
+        hbLocal=hbScreen-v.screenTop;
+      }
+      v.hb.style.top=hbLocal+'px';
+      v.hb.style.bottom='auto';
+    }
     v.ltops=[]; let cum=v.rh;
     for(const r of v.rows){ v.ltops.push(cum); cum+=r.height; }
     if(v.bRul) v.bRul.classList.toggle('toggledOn', v.ruler!==false);
@@ -2209,9 +2231,10 @@ function drawView(v){
   ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=2;
   ctx.beginPath(); ctx.moveTo(0,H-.5); ctx.lineTo(W,H-.5); ctx.stroke();
   drawGrid(v);
-  if(rh>0){ drawRulerStrip(v); drawRulerPins(v); }
 }
-function drawAll(){ for(const v of views) drawView(v); }
+function drawAll(){
+  for(const v of views){ drawView(v); drawRulerOverlay(v); }
+}
 function drawGrid(v){
   const ctx=v.ctx, A4=settings.A4, W=v.W, H=v.H, rh=v.rh;
   const semis=(v.xMax-v.xMin)*12, semiPx=W/Math.max(semis,1e-9);
@@ -2226,8 +2249,8 @@ function drawGrid(v){
     ctx.beginPath(); ctx.moveTo(x,rh); ctx.lineTo(x,H); ctx.stroke();
   }
 }
-function drawRulerStrip(v){
-  const ctx=v.ctx, A4=settings.A4, W=v.W;
+function drawRulerStrip(v,ctx=v.ctx,W=v.W){
+  const A4=settings.A4;
   ctx.fillStyle='#10141c'; ctx.fillRect(0,0,W,rulerH);
   if(settings.fftOn&&analyser&&fftData&&actx){
     const sr=actx.sampleRate, binHz=sr/analyser.fftSize;
@@ -2270,22 +2293,30 @@ function drawRulerStrip(v){
   ctx.strokeStyle='#222b3a'; ctx.beginPath(); ctx.moveTo(0,rulerH-.5); ctx.lineTo(W,rulerH-.5); ctx.stroke();
 }
 function drawRulerPins(v){
+  drawRulerPinsTo(v,v.ctx,v.W);
+}
+function drawRulerPinsTo(v,ctx=v.ctx,W=v.W){
   for(const [k,b] of bindings){
     const seq=(Array.isArray(b.seq)&&b.seq.length)?b.seq:[b];
     for(const s of seq){
       if(s.fixed==null) continue;
       const x=xToPxV(v,Math.log2(s.fixed));
-      if(x<8||x>v.W-8) continue;
-      drawRulerPin(v,x,bindLabel(k),'#ffd700',false);
+      if(x<8||x>W-8) continue;
+      drawRulerPin({ctx},x,bindLabel(k),'#ffd700',false);
     }
   }
   if(pendingPad&&pendingShift){
     const seq=pendingPad.seq||[{f:pendingPad.f}];
     for(const p of seq){
-      const x=Math.max(8,Math.min(v.W-8,xToPxV(v,Math.log2(p.f))));
-      drawRulerPin(v,x,'?','#ff5d73',true);
+      const x=Math.max(8,Math.min(W-8,xToPxV(v,Math.log2(p.f))));
+      drawRulerPin({ctx},x,'?','#ff5d73',true);
     }
   }
+}
+function drawRulerOverlay(v){
+  if(v.rh<=0||!v.rctx) return;
+  drawRulerStrip(v,v.rctx,v.W);
+  drawRulerPinsTo(v,v.rctx,v.W);
 }
 let fftFrame=0;
 const SCOPE_MAX_TRACES_PER_SECOND=30;
@@ -2535,11 +2566,8 @@ function fftLoop(){
   if((fftFrame=(fftFrame+1)%3)!==0) return;
   analyser.getFloatFrequencyData(fftData);
   for(const v of views){
-    if(!v.W||v.rh===0) continue;
-    v.ctx.save();
-    v.ctx.beginPath(); v.ctx.rect(0,0,v.W,rulerH); v.ctx.clip();
-    drawRulerStrip(v);
-    v.ctx.restore();
+    if(!v.W||v.rh===0||!v.rctx) continue;
+    drawRulerOverlay(v);
   }
 }
 requestAnimationFrame(fftLoop);
@@ -3155,7 +3183,7 @@ modalBack.addEventListener('pointerdown',e=>{ if(e.target===modalBack) closeModa
 function openHelpModal(){
   const topics=[
    ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
-   ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
+   ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Ruler and bottom range bar stay pinned while their view is visible, then yield to the next view.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
    ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
    ['Getting started','projects','Projects & sharing','<h3>Projects &amp; sharing</h3><p><b>Save</b> stores named projects in this browser and thumbnails their current canvas. <b>Load</b> opens the project browser. <b>New</b> starts a small blank scene.</p><p><b>Share</b> compresses the workspace into a URL fragment. Settings also provides raw JSON export/import and the project browser supports files. The automatic session restore is separate from named saves.</p>'],
@@ -3198,6 +3226,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
+   ['24.0','Pinned view ruler & slider',['Added sticky per-view pinning so the ruler and bottom range slider stay visible while scrolling through that view.','Pinned controls hand off naturally to the next view as it enters, similar to a fixed table header behavior.']],
    ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
    ['21.4','Interval/readout & cloud polish',['Interval readout gained reduced rational ratios with cents+octave formatting and exact-vs-approx naming.','Cloud Y-curve edits refresh the canvas while editing row settings.','Custom partial preset controls and cloud a-max quick presets were refined.']],
