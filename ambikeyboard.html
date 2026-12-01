@@ -231,6 +231,7 @@ const LOGO=`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke-w
 const settings = { A4: 440, grid: true, padLabels: true, vBias: 0.5,
   fftOn: true, fftSize: 16384, cursor: true, cursorHarm: true,
   haloOn: true, haloCents: 50, centDigits: 1, slidersHidden: false,
+  chordMatchTol: 35,
   chordArcsOn: true, oscOn: false, oscTrigger: 'first', oscTimeMode: 'frequency', oscMs: 20, oscPeriods: 8,
   oscHysteresis: 0.02, oscPhosphorDecay: 0.6, oscAutoAmp: true };
 function defaultParts(){ return [1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(3),d:0})); }
@@ -243,7 +244,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.5';
+const APP_VERSION='23.6';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -1265,6 +1266,7 @@ function chordFitError(voicesAsc,rootPc,semitones){
 }
 function harmonicChordMatch(voicesArr){
   let best=null;
+  const voiceCount=voicesArr.length;
   for(const rootVoice of voicesArr){
     for(const def of CHORD_LIBRARY){
       if(def.family!=='Harmonic/JI'||!Array.isArray(def.ratios)||def.ratios.length<3) continue;
@@ -1300,8 +1302,16 @@ function harmonicChordMatch(voicesArr){
       if(!rootSeen||errors.length!==ratios.length) continue;
       const avg=errors.reduce((s,e)=>s+e,0)/errors.length;
       const max=Math.max(...errors);
-      const cand={def,rootVoice,err:avg,max};
-      if(!best||cand.max<best.max-0.1||(Math.abs(cand.max-best.max)<0.1&&cand.err<best.err)) best=cand;
+      const cand={def,rootVoice,err:avg,max,len:ratios.length,extraAbs:Math.abs(voiceCount-ratios.length)};
+      if(!best
+        || cand.extraAbs<best.extraAbs
+        || (cand.extraAbs===best.extraAbs && (
+          cand.max<best.max-0.1
+          || (Math.abs(cand.max-best.max)<0.1 && (
+            cand.err<best.err-0.1
+            || (Math.abs(cand.err-best.err)<0.1 && cand.len>best.len)
+          ))
+        ))) best=cand;
     }
   }
   if(!best||best.max>8) return null;
@@ -1333,7 +1343,8 @@ function detectActiveChord(){
       if(!best||cand.err<best.err-0.01||(Math.abs(cand.err-best.err)<0.01&&cand.def.semitones.length>best.def.semitones.length)) best=cand;
     }
   }
-  if(!best||best.err>35) return '';
+  const tol=Math.max(1,Math.min(200,+settings.chordMatchTol||35));
+  if(!best||best.err>tol) return '';
   const bassPc=pitchClassOfFreq(arr[0].f);
   const slash=bassPc!==best.rootPc?'/'+PC_SHARP[bassPc]:'';
   const shortName=best.def.symbol?(PC_SHARP[best.rootPc]+best.def.symbol):(PC_SHARP[best.rootPc]+' '+best.def.title);
@@ -3114,7 +3125,7 @@ function openHelpModal(){
    ['Row settings','links','Links & repetition','<h3>Links &amp; repetition</h3><p>Rows can reference another row ID or a group in f₀. The result is the referenced row’s/group’s last-played pitch, so muted controller rows can retune an entire instrument.</p><p>Group names are comma-separated memberships. Group references work across tabs. Renaming a row updates expressions and bindings; deleting a row substitutes its f₀ expression where possible. Explicit-ratio rows have a separate octave repeat control, so repeated scale copies need not be typed manually.</p>'],
    ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The custom-partial editor creates additive sine components at arbitrary ratios to f₀. Each partial has gain and an optional decay: ratios can be integer harmonics or irrational numbers for bell/rod-like spectra. Saw, square, triangle, bell, rod, and other presets provide starting points.</p>'],
    ['Global settings','tuning','Tuning & synth','<h3>Tuning &amp; global synth</h3><h4>A4 reference</h4><p>A4 sets the absolute conversion for note names, 12-TET annotations, and frequency labels. Changing it retunes note-name expressions without changing ratio-only arithmetic.</p><h4>Default sound</h4><p>Wave, partials, volume, and ADSR provide the inherited instrument for rows without overrides. Attack/decay/release are seconds/ms controls; sustain is a percentage level. Custom partial ratios and decays are per-component, not forced to integer harmonics.</p>'],
-   ['Global settings','visual','Spectrum & guides','<h3>Spectrum &amp; guides</h3><p>The FFT is drawn behind the 12-TET ruler using the active view’s logarithmic frequency range. Larger FFT sizes give better low-frequency precision but update more slowly.</p><ul><li><b>Freq cursor:</b> a vertical line at every sounding fundamental.</li><li><b>Partials:</b> optional differently coloured lines for the actual sounding partials.</li><li><b>Chord arcs:</b> show/hide interval overlays for active chords.</li><li><b>Halo:</b> shows nearby pad frequencies out to a cents radius, separately from exact matches.</li><li><b>Voronoi bias:</b> changes the importance of vertical vs horizontal distance when partitioning pads.</li><li><b>Cents digits:</b> controls display precision; entering c or ¢ works in fields.</li></ul>'],
+   ['Global settings','visual','Spectrum & guides','<h3>Spectrum &amp; guides</h3><p>The FFT is drawn behind the 12-TET ruler using the active view’s logarithmic frequency range. Larger FFT sizes give better low-frequency precision but update more slowly.</p><ul><li><b>Freq cursor:</b> a vertical line at every sounding fundamental.</li><li><b>Partials:</b> optional differently coloured lines for the actual sounding partials.</li><li><b>Chord arcs:</b> show/hide interval overlays for active chords.</li><li><b>Chord match tol:</b> average-cents threshold for approximate chord identification before labels are suppressed.</li><li><b>Halo:</b> shows nearby pad frequencies out to a cents radius, separately from exact matches.</li><li><b>Voronoi bias:</b> changes the importance of vertical vs horizontal distance when partitioning pads.</li><li><b>Cents digits:</b> controls display precision; entering c or ¢ works in fields.</li></ul>'],
    ['Global settings','scope','Oscilloscope','<h3>Oscilloscope</h3><p>The scope can trigger on either zero-crossing direction, the first or last note played, or the lowest or highest live chord note. Crossing triggers measure their actual event frequency from the signal; note triggers use that note’s frequency.</p><p>A damped phase lock decimates trigger events to about 30 traces per second while centering a trigger event on the display. Hysteresis rejects chatter around zero, and phosphor decay blends successive captures for an analog-style trail.</p>'],
    ['Global settings','midiout','MIDI output','<h3>MIDI output</h3><p>MIDI pitch is nominally 12-TET, and pitch bend is a <em>channel-wide</em> controller. If two simultaneous notes use different microtonal bends, one shared channel would move both notes. MPE mode therefore allocates a fresh channel to each live note (channels 2–16), so every note can carry its own note number and bend.</p><p><b>Bend range</b> must match the receiving synth’s range. Larger ranges permit wider microtonal and glissando excursions, but reduce bend resolution. If the receiver has only conventional monophonic MIDI, use Monophonic mode and choose the hardware’s listening channel; notes are legato and bend is shared, as a last-resort approximation.</p>'],
    ['Global settings','midiin','MIDI input & bindings','<h3>MIDI input &amp; bindings</h3><p>Choose an input and an incoming channel (or Omni). In Assign mode, select a pad and play a MIDI key to bind that note exactly like a computer letter. A normal binding follows the target row as it retunes; Shift makes it fixed frequency.</p><p>This supports controller workflows: bind a MIDI note to a muted root pad, reference that pad from another row, then bind a second register of notes to pads on the follower row. The first note silently retunes the follower, while the others perform on it.</p><p>MIDI input bindings and MIDI output targets are independent choices, so the same hardware can be used for input, output, or split roles on different channels.</p>'],
@@ -3831,6 +3842,7 @@ function openGlobalModal(){
       <input type="checkbox" id="mCurH"${settings.cursorHarm?' checked':''}></div>
     <div class="frow"><label>Chord arcs</label><input type="checkbox" id="mArc"${settings.chordArcsOn!==false?' checked':''}>
       <span style="font-size:.75rem;color:#aab;flex:none">interval overlays</span></div>
+    <div class="frow"><label>Chord match tol</label><input type="number" id="mChordTol" min="1" max="200" step="0.1" value="${(+((settings.chordMatchTol??35).toFixed(1)))}" style="width:72px;flex:none"><span style="font-size:.75rem;color:#aab;flex:none">¢ avg</span></div>
     <div class="frow"><label>Halo</label><input type="checkbox" id="mHalo"${settings.haloOn?' checked':''}>
       <span style="font-size:.75rem;color:#aab;flex:none">range ¢</span>
       <input type="number" id="mHaloC" min="1" max="600" value="${settings.haloCents||50}" style="width:64px;flex:none"></div>
@@ -3933,6 +3945,7 @@ function openGlobalModal(){
   $('mCur').onchange=e=>{ settings.cursor=e.target.checked; drawAll(); };
   $('mCurH').onchange=e=>{ settings.cursorHarm=e.target.checked; drawAll(); };
   $('mArc').onchange=e=>{ settings.chordArcsOn=e.target.checked; drawAll(); };
+  $('mChordTol').onchange=e=>{ settings.chordMatchTol=Math.max(1,Math.min(200,+e.target.value||35)); e.target.value=(+settings.chordMatchTol.toFixed(1)); drawAll(); updateReadout(); };
   $('mHalo').onchange=e=>{ settings.haloOn=e.target.checked; drawAll(); };
   $('mHaloC').onchange=e=>{ settings.haloCents=Math.max(1,Math.min(600,+e.target.value||50)); drawAll(); };
   $('mCD').onchange=e=>{ settings.centDigits=+e.target.value; rebuild(); };
