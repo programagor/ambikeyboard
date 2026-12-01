@@ -244,7 +244,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.8';
+const APP_VERSION='23.9';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -413,14 +413,18 @@ function chordLines(def,mask){
   for(let i=0;i<def.ratios.length;i++){
     if(bits[i]!=='1') continue;
     const lbl=(def.toneLabels&&def.toneLabels[i])||'';
-    out.push(lbl?`${def.ratios[i]}, , ${lbl}`:def.ratios[i]);
+    out.push({ratio:def.ratios[i],label:lbl,val:tryEvalRatio(def.ratios[i])||Infinity});
   }
-  return out.length?out.join('\n'):'1';
+  out.sort((a,b)=>a.val-b.val);
+  return out.length?out.map(e=>e.label?`${e.ratio}, , ${e.label}`:e.ratio).join('\n'):'1';
 }
 const CHORD_GROUPS=[['Chords (12-TET)',{}],['Chords (Harmonic/JI)',{}]];
+const PRESET_REPEAT={};
 for(const c of CHORD_LIBRARY){
   const grp=c.family==='12-TET'?CHORD_GROUPS[0][1]:CHORD_GROUPS[1][1];
   grp[c.title]=chordLines(c);
+  const mx=Math.max(...c.ratios.map(r=>tryEvalRatio(r)||0));
+  if(mx>=2) PRESET_REPEAT[c.title]=2;
 }
 for(const g of CHORD_GROUPS) PRESET_GROUPS.push(g);
 const PRESETS={};
@@ -1011,7 +1015,7 @@ function envOf(row){
   if(!row||!row.adsr) return g; const o=row.adsr;
   return { a:o.a??g.a, d:o.d??g.d, s:o.s??g.s, r:o.r??g.r };
 }
-function startVoice(key,f,row){
+function startVoice(key,f,row,padKey){
   ensureAudio();
   const ex=voices.get(key);
   if(ex){
@@ -1045,7 +1049,7 @@ function startVoice(key,f,row){
     const o=actx.createOscillator(); o.type=wv; o.frequency.value=f;
     o.connect(g); o.start(); oscs.push(o);
   }
-  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,sus:false,ord:++voiceOrder});
+  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder});
   noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
   midiNoteOn(key,f);
 }
@@ -1302,7 +1306,8 @@ function harmonicChordMatch(voicesArr){
       if(!rootSeen||errors.length!==ratios.length) continue;
       const avg=errors.reduce((s,e)=>s+e,0)/errors.length;
       const max=Math.max(...errors);
-      const cand={def,rootVoice,err:avg,max,len:ratios.length,extraAbs:Math.abs(voiceCount-ratios.length),members:[...used].map(i=>voicesArr[i].key)};
+      const cand={def,rootVoice,err:avg,max,len:ratios.length,extraAbs:Math.abs(voiceCount-ratios.length),
+        members:[...used].map(i=>voicesArr[i].v.padKey||voicesArr[i].key)};
       if(!best
         || cand.extraAbs<best.extraAbs
         || (cand.extraAbs===best.extraAbs && (
@@ -1341,7 +1346,7 @@ function detectActiveChord(){
     for(const def of defs){
       const err=chordFitError(arr,rootPc,def.semitones);
       const toneSet=new Set(def.semitones.map(s=>((rootPc+s)%12+12)%12));
-      const members=arr.filter(x=>toneSet.has(pitchClassOfFreq(x.v.f))).map(x=>x.key);
+      const members=arr.filter(x=>toneSet.has(pitchClassOfFreq(x.v.f))).map(x=>x.v.padKey||x.key);
       const cand={rootPc,def,err,members};
       if(!best
         || cand.members.length>best.members.length
@@ -1920,7 +1925,7 @@ function drawChordIntervals(v){
       }
     }
     if(best) y=best.y;
-    return {f:vv.f,x,y,key};
+    return {f:vv.f,x,y,key:vv.padKey||key};
   }).filter(p=>p.x>=0&&p.x<=v.W).sort((a,b)=>(a.x-b.x)||(a.y-b.y));
   if(pts.length<2) return;
   const ctx=v.ctx;
@@ -2732,7 +2737,7 @@ function touchRow(row,f,suffix){
 }
 function pressPad(pt,vkey){
   touchRow(pt.row,pt.f,pt.spawn||'');
-  if(!pt.row.mute) startVoice(vkey,pt.f,pt.row);
+  if(!pt.row.mute) startVoice(vkey,pt.f,pt.row,pt.key);
   drawAll();
   scheduleGeom();
   updateReadout();
@@ -2763,8 +2768,8 @@ function playBinding(baseKey,b){
     ids.push(vk);
     if(t.row){
       touchRow(t.row,t.f,t.suffix);
-      if(!t.row.mute) startVoice(vk,t.f,t.row);
-    } else startVoice(vk,t.f,null);
+      if(!t.row.mute) startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult);
+    } else startVoice(vk,t.f,null,null);
   }
   bindingActive.set(baseKey,ids);
   drawAll(); scheduleGeom(); updateReadout();
@@ -3555,7 +3560,18 @@ function openRowModal(r){
   $('mRep').disabled=!$('mRepOn').checked;
   if(r.usePat) renderPat();
   syncExplicitMask(true);
-  $('mPreset').onchange=e=>{ if(e.target.value) $('mRat').value=PRESETS[e.target.value]; syncExplicitMask(true); applyPreview(); };
+  $('mPreset').onchange=e=>{
+    const name=e.target.value;
+    if(name){
+      $('mRat').value=PRESETS[name];
+      if(PRESET_REPEAT[name]){
+        $('mRepOn').checked=true;
+        $('mRep').disabled=false;
+        $('mRep').value=PRESET_REPEAT[name];
+      }
+    }
+    syncExplicitMask(true); applyPreview();
+  };
   $('mRat').addEventListener('input',()=>syncExplicitMask(true));
   modalBody.querySelectorAll('.mAmaxPre').forEach(b=>{ b.onclick=e=>{ e.preventDefault(); $('mAmax').value=b.dataset.v; applyPreview(); }; });
   modalCloseHook=()=>{
