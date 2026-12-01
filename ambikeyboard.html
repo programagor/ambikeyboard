@@ -244,7 +244,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.6';
+const APP_VERSION='23.7';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -1248,7 +1248,7 @@ function pitchClassOfFreq(f){
 function chordFitError(voicesAsc,rootPc,semitones){
   let sum=0;
   for(const v of voicesAsc){
-    const mf=69+12*Math.log2(v.f/settings.A4);
+    const mf=69+12*Math.log2(v.v.f/settings.A4);
     const m0=Math.round(mf);
     let best=Infinity;
     for(const s of semitones){
@@ -1283,7 +1283,7 @@ function harmonicChordMatch(voicesArr){
         let bestVoice=null, bestErr=Infinity;
         for(let vi=0;vi<voicesArr.length;vi++){
           if(used.has(vi)) continue;
-          const ratio=voicesArr[vi].f/rootVoice.f;
+          const ratio=voicesArr[vi].v.f/rootVoice.v.f;
           const logErr=1200*Math.log2(ratio/ratios[ri]);
           let err=Math.abs(logErr);
           for(let oct=-3;oct<=3;oct++){
@@ -1302,7 +1302,7 @@ function harmonicChordMatch(voicesArr){
       if(!rootSeen||errors.length!==ratios.length) continue;
       const avg=errors.reduce((s,e)=>s+e,0)/errors.length;
       const max=Math.max(...errors);
-      const cand={def,rootVoice,err:avg,max,len:ratios.length,extraAbs:Math.abs(voiceCount-ratios.length)};
+      const cand={def,rootVoice,err:avg,max,len:ratios.length,extraAbs:Math.abs(voiceCount-ratios.length),members:[...used].map(i=>voicesArr[i].key)};
       if(!best
         || cand.extraAbs<best.extraAbs
         || (cand.extraAbs===best.extraAbs && (
@@ -1315,22 +1315,23 @@ function harmonicChordMatch(voicesArr){
     }
   }
   if(!best||best.max>8) return null;
-  const rootPc=pitchClassOfFreq(best.rootVoice.f);
-  const slashPc=pitchClassOfFreq(voicesArr[0].f);
+  const rootPc=pitchClassOfFreq(best.rootVoice.v.f);
+  const slashPc=pitchClassOfFreq(voicesArr[0].v.f);
   const slash=slashPc!==rootPc?'/'+PC_SHARP[slashPc]:'';
   return {
     name:PC_SHARP[rootPc]+' '+best.def.title+slash,
     title:best.def.title,
     err:best.err,
-    exact:true
+    exact:true,
+    members:best.members
   };
 }
 function detectActiveChord(){
   if(voices.size<3) return '';
-  const arr=[...voices.values()].sort((a,b)=>a.f-b.f);
+  const arr=[...voices.entries()].map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
   const harmonic=harmonicChordMatch(arr);
   if(harmonic) return harmonic;
-  const pcs=[...new Set(arr.map(v=>pitchClassOfFreq(v.f)))];
+  const pcs=[...new Set(arr.map(v=>pitchClassOfFreq(v.v.f)))];
   if(pcs.length<3) return '';
   let best=null;
   for(const rootPc of pcs){
@@ -1339,16 +1340,23 @@ function detectActiveChord(){
     if(!defs) continue;
     for(const def of defs){
       const err=chordFitError(arr,rootPc,def.semitones);
-      const cand={rootPc,def,err};
-      if(!best||cand.err<best.err-0.01||(Math.abs(cand.err-best.err)<0.01&&cand.def.semitones.length>best.def.semitones.length)) best=cand;
+      const toneSet=new Set(def.semitones.map(s=>((rootPc+s)%12+12)%12));
+      const members=arr.filter(x=>toneSet.has(pitchClassOfFreq(x.v.f))).map(x=>x.key);
+      const cand={rootPc,def,err,members};
+      if(!best
+        || cand.members.length>best.members.length
+        || (cand.members.length===best.members.length&&(
+          cand.err<best.err-0.01
+          || (Math.abs(cand.err-best.err)<0.01&&cand.def.semitones.length>best.def.semitones.length)
+        ))) best=cand;
     }
   }
   const tol=Math.max(1,Math.min(200,+settings.chordMatchTol||35));
-  if(!best||best.err>tol) return '';
-  const bassPc=pitchClassOfFreq(arr[0].f);
+  if(!best||best.err>tol||best.members.length<3) return '';
+  const bassPc=pitchClassOfFreq(arr[0].v.f);
   const slash=bassPc!==best.rootPc?'/'+PC_SHARP[bassPc]:'';
   const shortName=best.def.symbol?(PC_SHARP[best.rootPc]+best.def.symbol):(PC_SHARP[best.rootPc]+' '+best.def.title);
-  return {name:shortName+slash,title:best.def.title,err:best.err};
+  return {name:shortName+slash,title:best.def.title,err:best.err,members:best.members};
 }
 function identifyActiveChord(){
   const chord=detectActiveChord();
@@ -1891,7 +1899,7 @@ function drawCursorLine(ctx,x,color,alpha,top,bottom){
 }
 function drawChordIntervals(v){
   if(voices.size<2) return;
-  const pts=[...voices.values()].map(vv=>{
+  const pts=[...voices.entries()].map(([key,vv])=>{
     const x=xToPxV(v,Math.log2(vv.f));
     let y=v.rh+18;
     let best=null, bd=Infinity;
@@ -1910,7 +1918,7 @@ function drawChordIntervals(v){
       }
     }
     if(best) y=best.y;
-    return {f:vv.f,x,y};
+    return {f:vv.f,x,y,key};
   }).filter(p=>p.x>=0&&p.x<=v.W).sort((a,b)=>(a.x-b.x)||(a.y-b.y));
   if(pts.length<2) return;
   const ctx=v.ctx;
@@ -1942,9 +1950,11 @@ function drawChordIntervals(v){
     return {x:tx,y:v.rh+2,w:tw,h:th};
   };
   const chord=detectActiveChord();
-  if(chord&&pts.length>=3){
-    const lo=pts.reduce((a,b)=>a.f<=b.f?a:b);
-    const hi=pts.reduce((a,b)=>a.f>=b.f?a:b);
+  const chordKeys=chord&&Array.isArray(chord.members)?new Set(chord.members):null;
+  const chordPts=chordKeys?pts.filter(p=>chordKeys.has(p.key)):pts;
+  if(chord&&chordPts.length>=3){
+    const lo=chordPts.reduce((a,b)=>a.f<=b.f?a:b);
+    const hi=chordPts.reduce((a,b)=>a.f>=b.f?a:b);
     const cx=(lo.x+hi.x)/2;
     const txt=chord.err>3?`${chord.name} ~${chord.err.toFixed(1)}c`:chord.name;
     const preferredY=Math.max(v.rh+18,Math.min(lo.y,hi.y)-28);
@@ -2039,12 +2049,24 @@ function drawView(v){
   const ctx=v.ctx;
   ctx.fillStyle='#0a0d12'; ctx.fillRect(0,0,W,H);
   const actFs=[...voices.values()].map(vv=>vv.logf);
+  const activeChord=detectActiveChord();
+  const chordFs=(activeChord&&Array.isArray(activeChord.members))
+    ?activeChord.members.map(k=>voices.get(k)).filter(Boolean).map(vv=>Math.log2(vv.f))
+    :[];
   const actC=new Float32Array(v.pts.length).fill(Infinity);
+  const chordC=new Float32Array(v.pts.length).fill(Infinity);
   if(actFs.length){
     for(let i=0;i<v.pts.length;i++){
       let m=Infinity; const lf=v.pts[i].logf;
       for(const af of actFs){ const c=Math.abs(lf-af)*1200; if(c<m)m=c; }
       actC[i]=m;
+    }
+  }
+  if(chordFs.length){
+    for(let i=0;i<v.pts.length;i++){
+      let m=Infinity; const lf=v.pts[i].logf;
+      for(const af of chordFs){ const c=Math.abs(lf-af)*1200; if(c<m)m=c; }
+      chordC[i]=m;
     }
   }
   const pendKeys=(pendingPad&&!pendingShift)
@@ -2087,6 +2109,11 @@ function drawView(v){
     const p=v.pts[i], cm=actC[i];
     if(cm<=EXACT_C){ ctx.strokeStyle='#ffd700'; ctx.lineWidth=2; strokeCell(v,i); }
     else if(settings.haloOn&&cm<=NEAR_C){ ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.2; strokeCell(v,i); }
+    if(chordFs.length&&chordC[i]<=EXACT_C){
+      ctx.strokeStyle='rgba(64,230,255,.95)';
+      ctx.lineWidth=2.6;
+      strokeCell(v,i);
+    }
     if(pendKeys&&pendKeys.has(p.key)){ ctx.save(); ctx.setLineDash([4,3]);
       ctx.strokeStyle='#ff5d73'; ctx.lineWidth=2; strokeCell(v,i); ctx.restore(); }
   }
