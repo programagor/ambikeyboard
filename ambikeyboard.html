@@ -244,7 +244,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.9';
+const APP_VERSION='24.0';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -3198,6 +3198,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
+   ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
    ['21.4','Interval/readout & cloud polish',['Interval readout gained reduced rational ratios with cents+octave formatting and exact-vs-approx naming.','Cloud Y-curve edits refresh the canvas while editing row settings.','Custom partial preset controls and cloud a-max quick presets were refined.']],
    ['21.3','Help & navigation refresh',['Help moved to a responsive two-pane topic tree with focused Row Settings and Global Settings sections.','Added MIDI output rationale for channel-per-note pitch bend behavior.','Expanded row documentation coverage and improved wheel/touchpad vertical scrolling controls.','Rows and Sliders toolbar toggles now show enabled state.']],
@@ -3225,11 +3226,11 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
-      <li><b>Expanded scope triggers</b> — Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.</li>
-      <li><b>Stable 30-trace capture</b> — The scope measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.</li>
-      <li><b>Analog persistence</b> — Adjustable phosphor decay blends successive captures for a controllable afterglow.</li>
-      <li><b>Crossing hysteresis</b> — A dedicated zero-crossing hysteresis control suppresses noisy trigger chatter.</li>
-      <li><b>Dedicated scope settings</b> — Oscilloscope controls now live in their own settings section and help topic.</li>
+      <li><b>Shared chord engine</b> — Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.</li>
+      <li><b>Explicit ratio voicing workflow</b> — Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.</li>
+      <li><b>Harmonic-first identification</b> — Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.</li>
+      <li><b>Adjustable match tolerance</b> — Global settings now include chord-match tolerance (average cents) for controlling when approximate names appear.</li>
+      <li><b>Chord-aware canvas overlays</b> — Chord arcs now use collision-aware label placement, plus cyan member highlighting to distinguish notes included in the recognized chord from extra notes.</li>
     </ul>
     <div class="mhelp" style="margin-left:18px">This latest release note is shown once for each ScaleLab version.</div>
     <section class="releaseHistory"><h3>Earlier versions</h3>
