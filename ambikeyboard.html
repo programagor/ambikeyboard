@@ -2110,9 +2110,6 @@ function drawView(v){
     if(activeChordKeys.has(v.pts[i].key)){
       ctx.fillStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.16)':'rgba(64,230,255,.30)';
       ctx.fill();
-      ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
-      ctx.lineWidth=1.8;
-      ctx.stroke();
     }
   }
   ctx.strokeStyle='rgba(8,10,16,.55)'; ctx.lineWidth=1;
@@ -2123,12 +2120,18 @@ function drawView(v){
   for(let i=0;i<v.pts.length;i++){
     if(!v.cells[i]||v.cells[i].length<3||!visiblePoly(v.cells[i])) continue;
     const p=v.pts[i], cm=actC[i];
-    if(cm<=EXACT_C){ ctx.strokeStyle='#ffd700'; ctx.lineWidth=2; strokeCell(v,i); }
-    else if(settings.haloOn&&cm<=NEAR_C){ ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.2; strokeCell(v,i); }
+    const splitSensitive = (p.row&&p.row.type==='cloud') || !!v.multi[i];
+    if(cm<=EXACT_C){
+      if(!splitSensitive){ ctx.strokeStyle='#ffd700'; ctx.lineWidth=2; strokeCell(v,i); }
+    } else if(settings.haloOn&&cm<=NEAR_C){
+      if(!splitSensitive){ ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.2; strokeCell(v,i); }
+    }
     if(activeChordKeys.has(p.key)){
-      ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
-      ctx.lineWidth=2.6;
-      strokeCell(v,i);
+      if(!splitSensitive){
+        ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
+        ctx.lineWidth=2.6;
+        strokeCell(v,i);
+      }
     }
     if(pendKeys&&pendKeys.has(p.key)){ ctx.save(); ctx.setLineDash([4,3]);
       ctx.strokeStyle='#ff5d73'; ctx.lineWidth=2; strokeCell(v,i); ctx.restore(); }
