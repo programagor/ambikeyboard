@@ -243,7 +243,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.3';
+const APP_VERSION='23.4';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -1903,39 +1903,56 @@ function drawChordIntervals(v){
   }).filter(p=>p.x>=0&&p.x<=v.W).sort((a,b)=>(a.x-b.x)||(a.y-b.y));
   if(pts.length<2) return;
   const ctx=v.ctx;
+  const occupied=[];
+  const placeLabel=(cx,preferredY,text)=>{
+    ctx.font='10px monospace';
+    const tw=Math.max(42,Math.min(v.W-8,ctx.measureText(text).width+10));
+    const th=14;
+    const overlap=(tx,ty)=>{
+      for(const b of occupied){
+        if(tx<b.x2&&tx+tw>b.x1&&ty<b.y2&&ty+th>b.y1) return true;
+      }
+      return false;
+    };
+    let ty=Math.max(v.rh+2,preferredY);
+    for(let step=0;step<18;step++){
+      const candidates=[ty-step*16,ty+step*16];
+      for(const cy of candidates){
+        if(cy<v.rh+2||cy+th>v.H) continue;
+        const tx=Math.max(4,Math.min(v.W-tw-4,cx-tw/2));
+        if(!overlap(tx,cy)){
+          occupied.push({x1:tx,x2:tx+tw,y1:cy,y2:cy+th});
+          return {x:tx,y:cy,w:tw,h:th};
+        }
+      }
+    }
+    const tx=Math.max(4,Math.min(v.W-tw-4,cx-tw/2));
+    occupied.push({x1:tx,x2:tx+tw,y1:v.rh+2,y2:v.rh+2+th});
+    return {x:tx,y:v.rh+2,w:tw,h:th};
+  };
   const chord=detectActiveChord();
   if(chord&&pts.length>=3){
     const lo=pts.reduce((a,b)=>a.f<=b.f?a:b);
     const hi=pts.reduce((a,b)=>a.f>=b.f?a:b);
     const cx=(lo.x+hi.x)/2;
-    const peak=Math.max(v.rh+14,Math.min(lo.y,hi.y)-26);
     const txt=chord.exact?'Harmonic '+chord.name:(chord.err>3?`${chord.name} ~${chord.err.toFixed(1)}c`:chord.name);
+    const preferredY=Math.max(v.rh+18,Math.min(lo.y,hi.y)-28);
+    const box=placeLabel(cx,preferredY,txt);
+    const labelCy=box.y+box.h/2;
+    const labelCx=box.x+box.w/2;
     ctx.save();
     ctx.strokeStyle='rgba(255,215,64,.85)';
     ctx.lineWidth=1.5;
     ctx.font='600 10px system-ui';
-    const tw=Math.max(54,Math.min(v.W-8,ctx.measureText(txt).width+14));
-    const th=16;
-    const tx=Math.max(4,Math.min(v.W-tw-4,cx-tw/2));
-    const ty=Math.max(v.rh+2,peak-th-2);
-    const labelCx=tx+tw/2;
-    const labelCy=ty+th/2;
-    const leadY=labelCy;
+    const tw=box.w, th=box.h;
+    const tx=box.x, ty=box.y;
 
-    // Lead arcs meet the label from the left and right chord extremes.
+    // One quadratic arc spans the chord; its midpoint is the label centre.
+    const ctrlX=2*labelCx-0.5*(lo.x+hi.x);
+    const ctrlY=2*labelCy-0.5*(lo.y+hi.y);
     ctx.beginPath();
     ctx.moveTo(lo.x,lo.y);
-    ctx.quadraticCurveTo(labelCx,labelCy, labelCx,leadY);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(hi.x,hi.y);
-    ctx.quadraticCurveTo(labelCx,labelCy, labelCx,leadY);
-    ctx.stroke();
-
-    // Also retain the broad outer bracket/arcs used as a visual chord span.
-    ctx.beginPath();
-    ctx.moveTo(lo.x,lo.y);
-    ctx.quadraticCurveTo(cx,Math.max(v.rh+12,ty-18),hi.x,hi.y);
+    ctx.quadraticCurveTo(ctrlX,ctrlY,hi.x,hi.y);
     ctx.stroke();
 
     ctx.fillStyle='rgba(10,12,20,.9)';
@@ -1950,33 +1967,6 @@ function drawChordIntervals(v){
     ctx.restore();
     return;
   }
-  const occupied=[];
-  const placeLabel=(cx,preferredY,text)=>{
-    ctx.font='10px monospace';
-    const tw=Math.max(42,Math.min(v.W-8,ctx.measureText(text).width+10));
-    const th=14;
-    const overlap=(tx,ty)=>{
-      for(const b of occupied){
-        if(tx< b.x2&&tx+tw>b.x1&&ty<b.y2&&ty+th>b.y1) return true;
-      }
-      return false;
-    };
-    let ty=Math.max(v.rh+2,preferredY);
-    for(let step=0;step<18;step++){
-      const candidates=[ty-step*16,ty+step*16];
-      for(const cy of candidates){
-        if(cy<v.rh+2||cy+th>v.H) continue;
-        const tx=cx-tw/2;
-        if(!overlap(tx,cy)){
-          occupied.push({x1:tx,x2:tx+tw,y1:cy,y2:cy+th});
-          return {x:tx,y:cy,w:tw,h:th};
-        }
-      }
-    }
-    const tx=cx-tw/2;
-    occupied.push({x1:tx,x2:tx+tw,y1:v.rh+2,y2:v.rh+2+th});
-    return {x:tx,y:v.rh+2,w:tw,h:th};
-  };
   let lane=0;
   for(let i=0;i<pts.length;i++){
     for(let j=i+1;j<pts.length;j++){
@@ -1988,14 +1978,15 @@ function drawChordIntervals(v){
         const cy=(yTop+yBottom)/2;
         const t=formatIntervalPair(a.f,b.f).short;
         const box=placeLabel(side,cy-7,t);
-        const targetX=box.x+box.w/2;
-        const ctrlX=2*targetX-a.x;
+        const targetX=box.x+box.w/2, targetY=box.y+box.h/2;
+        const ctrlX=2*targetX-0.5*(a.x+b.x);
+        const ctrlY=2*targetY-0.5*(yTop+yBottom);
         ctx.save();
         ctx.strokeStyle='rgba(255,255,255,.42)';
         ctx.lineWidth=1.15;
         ctx.beginPath();
         ctx.moveTo(a.x,yTop);
-        ctx.quadraticCurveTo(ctrlX,cy,a.x,yBottom);
+        ctx.quadraticCurveTo(ctrlX,ctrlY,a.x,yBottom);
         ctx.stroke();
         ctx.fillStyle='rgba(10,12,20,.88)';
         ctx.fillRect(box.x,box.y,box.w,box.h);
@@ -2011,14 +2002,15 @@ function drawChordIntervals(v){
       const cx=(a.x+b.x)/2;
       const t=formatIntervalPair(a.f,b.f).short;
       const box=placeLabel(cx,peak-15,t);
-      const targetY=box.y+box.h+2;
-      const ctrlY=2*(targetY-0.25*(a.y+b.y));
+      const targetX=box.x+box.w/2, targetY=box.y+box.h/2;
+      const ctrlX=2*targetX-0.5*(a.x+b.x);
+      const ctrlY=2*targetY-0.5*(a.y+b.y);
       ctx.save();
       ctx.strokeStyle='rgba(255,255,255,.42)';
       ctx.lineWidth=1.15;
       ctx.beginPath();
       ctx.moveTo(a.x,a.y);
-      ctx.quadraticCurveTo(cx,ctrlY,b.x,b.y);
+      ctx.quadraticCurveTo(ctrlX,ctrlY,b.x,b.y);
       ctx.stroke();
       ctx.fillStyle='rgba(10,12,20,.88)';
       ctx.fillRect(box.x,box.y,box.w,box.h);
