@@ -243,7 +243,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='23.2';
+const APP_VERSION='23.3';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
@@ -357,24 +357,53 @@ const CHORD_LIBRARY=[
   mk12Chord('aug','Augmented triad','aug',[0,4,8],['R','3','#5']),
   mk12Chord('sus2','Suspended 2nd','sus2',[0,2,7],['R','2','5']),
   mk12Chord('sus4','Suspended 4th','sus4',[0,5,7],['R','4','5']),
+  mk12Chord('sevenSus4','Dominant seventh sus4','7sus4',[0,5,7,10],['R','4','5','b7']),
+  mk12Chord('augMaj7','Augmented major seventh','augMaj7',[0,4,8,11],['R','3','#5','7']),
+  mk12Chord('aug7','Augmented seventh','aug7',[0,4,8,10],['R','3','#5','b7']),
   mk12Chord('five','Power chord','5',[0,7],['R','5']),
   mk12Chord('six','Sixth','6',[0,4,7,9],['R','3','5','6']),
   mk12Chord('min6','Minor sixth','m6',[0,3,7,9],['R','b3','5','6']),
+  mk12Chord('maj6','Major sixth','6/9',[0,2,4,7,9],['R','9','3','5','6']),
+  mk12Chord('add2','Add2','add2',[0,2,4,7],['R','2','3','5']),
+  mk12Chord('add4','Add4','add4',[0,4,5,7],['R','3','4','5']),
+  mk12Chord('minAdd9','Minor add9','m(add9)',[0,2,3,7],['R','9','b3','5']),
   mk12Chord('maj7','Major seventh','maj7',[0,4,7,11],['R','3','5','7']),
   mk12Chord('dom7','Dominant seventh','7',[0,4,7,10],['R','3','5','b7']),
   mk12Chord('min7','Minor seventh','m7',[0,3,7,10],['R','b3','5','b7']),
   mk12Chord('halfDim7','Half-diminished seventh','m7b5',[0,3,6,10],['R','b3','b5','b7']),
   mk12Chord('dim7','Diminished seventh','dim7',[0,3,6,9],['R','b3','b5','bb7']),
   mk12Chord('minMaj7','Minor major seventh','m(maj7)',[0,3,7,11],['R','b3','5','7']),
-  mk12Chord('add9','Add9','add9',[0,2,4,7],['R','9','3','5']),
+  mk12Chord('sevenFlat5','Dominant seventh flat five','7b5',[0,4,6,10],['R','3','b5','b7']),
+  mk12Chord('sevenSharp5','Dominant seventh sharp five','7#5',[0,4,8,10],['R','3','#5','b7']),
+  mk12Chord('sevenFlat9','Dominant seventh flat nine','7b9',[0,1,4,7,10],['R','b9','3','5','b7']),
+  mk12Chord('sevenSharp9','Dominant seventh sharp nine','7#9',[0,3,4,7,10],['R','#9','3','5','b7']),
+  mk12Chord('augAddFlat13','Augmented flat 13','aug7#11',[0,4,6,8,10],['R','3','#11','#5','b7']),
   mk12Chord('maj9','Major ninth','maj9',[0,2,4,7,11],['R','9','3','5','7']),
   mk12Chord('dom9','Dominant ninth','9',[0,2,4,7,10],['R','9','3','5','b7']),
   mk12Chord('min9','Minor ninth','m9',[0,2,3,7,10],['R','9','b3','5','b7']),
+  mk12Chord('maj11','Major eleventh','maj11',[0,2,4,5,7,11],['R','9','3','11','5','7']),
+  mk12Chord('dom11','Dominant eleventh','11',[0,2,4,5,7,10],['R','9','3','11','5','b7']),
+  mk12Chord('min11','Minor eleventh','m11',[0,2,3,5,7,10],['R','9','b3','11','5','b7']),
+  mk12Chord('maj13','Major thirteenth','maj13',[0,2,4,7,9,11],['R','9','3','5','13','7']),
+  mk12Chord('dom13','Dominant thirteenth','13',[0,2,4,7,9,10],['R','9','3','5','13','b7']),
+  mk12Chord('min13','Minor thirteenth','m13',[0,2,3,7,9,10],['R','9','b3','5','13','b7']),
+  mk12Chord('lydian','Lydian chord','Lydian',[0,4,6,7,11],['R','3','#11','5','7']),
+  mk12Chord('altered','Altered dominant','alt',[0,1,3,6,8,10],['R','b9','#9','b5','#5','b7']),
   mk12Chord('quartal','Quartal stack','quartal',[0,5,10],['R','4','b7']),
+  mk12Chord('quintal','Quintal stack','quintal',[0,7,14],['R','5','9']),
   {id:'harm456',title:'Harmonic 4:5:6 major',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','3/2'],toneLabels:['4','5','6'],semitones:[0,4,7]},
   {id:'harm567',title:'Harmonic 5:6:7 minor-sept',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','7/5'],toneLabels:['5','6','7'],semitones:[0,3,10]},
   {id:'harm6810',title:'Harmonic 6:8:10 power',symbol:'',family:'Harmonic/JI',ratios:['1','4/3','5/3'],toneLabels:['6','8','10'],semitones:[0,5,9]},
-  {id:'otonal8111314',title:'Otonal 8:11:13:14',symbol:'',family:'Harmonic/JI',ratios:['1','11/8','13/8','7/4'],toneLabels:['8','11','13','14']}
+  {id:'otonal8111314',title:'Otonal 8:11:13:14',symbol:'',family:'Harmonic/JI',ratios:['1','11/8','13/8','7/4'],toneLabels:['8','11','13','14']},
+  {id:'jiMajor',title:'Just major 1:5/4:3/2',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','3/2'],toneLabels:['1','5/4','3/2'],semitones:[0,4,7]},
+  {id:'jiMinor',title:'Just minor 1:6/5:3/2',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','3/2'],toneLabels:['1','6/5','3/2'],semitones:[0,3,7]},
+  {id:'jiMinorSeventh',title:'Just minor seventh 1:6/5:3/2:7/4',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','3/2','7/4'],toneLabels:['1','6/5','3/2','7/4'],semitones:[0,3,7,10]},
+  {id:'jiMinorMajor',title:'Just minor-major 1:6/5:3/2:15/8',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','3/2','15/8'],toneLabels:['1','6/5','3/2','15/8'],semitones:[0,3,7,11]},
+  {id:'jiDominant7',title:'Just dominant seventh 1:5/4:3/2:7/4',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','3/2','7/4'],toneLabels:['1','5/4','3/2','7/4'],semitones:[0,4,7,10]},
+  {id:'septimalMajor',title:'Septimal major 1:5/4:7/5',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','7/5'],toneLabels:['1','5/4','7/5'],semitones:[0,4,9]},
+  {id:'septimalMinor',title:'Septimal minor 1:6/5:7/4',symbol:'',family:'Harmonic/JI',ratios:['1','6/5','7/4'],toneLabels:['1','6/5','7/4'],semitones:[0,3,10]},
+  {id:'undecimalAug',title:'Undecimal augmented 1:5/4:11/8',symbol:'',family:'Harmonic/JI',ratios:['1','5/4','11/8'],toneLabels:['1','5/4','11/8'],semitones:[0,4,8]},
+  {id:'otonal6911',title:'Otonal 6:9:11',symbol:'',family:'Harmonic/JI',ratios:['1','3/2','11/6'],toneLabels:['6','9','11'],semitones:[0,7,10]}
 ];
 function chordLines(def,mask){
   if(!def) return '';
@@ -1234,9 +1263,63 @@ function chordFitError(voicesAsc,rootPc,semitones){
   }
   return sum/voicesAsc.length;
 }
+function harmonicChordMatch(voicesArr){
+  let best=null;
+  for(const rootVoice of voicesArr){
+    for(const def of CHORD_LIBRARY){
+      if(def.family!=='Harmonic/JI'||!Array.isArray(def.ratios)||def.ratios.length<3) continue;
+      const ratios=[];
+      for(const s of def.ratios){
+        const r=tryEvalRatio(s);
+        if(!(r>0&&isFinite(r))) return null;
+        ratios.push(r);
+      }
+      let rootSeen=false;
+      const used=new Set();
+      const errors=[];
+      for(let ri=0;ri<ratios.length;ri++){
+        let bestVoice=null, bestErr=Infinity;
+        for(let vi=0;vi<voicesArr.length;vi++){
+          if(used.has(vi)) continue;
+          const ratio=voicesArr[vi].f/rootVoice.f;
+          const logErr=1200*Math.log2(ratio/ratios[ri]);
+          let err=Math.abs(logErr);
+          for(let oct=-3;oct<=3;oct++){
+            const oe=Math.abs(logErr-1200*oct);
+            if(oe<err) err=oe;
+          }
+          if(err<bestErr){ bestErr=err; bestVoice=vi; }
+        }
+        if(bestVoice==null) continue;
+        if(ri===0&&voicesArr[bestVoice]!==rootVoice) continue;
+        if(bestErr>8) continue;
+        if(ri===0) rootSeen=true;
+        used.add(bestVoice);
+        errors.push(bestErr);
+      }
+      if(!rootSeen||errors.length!==ratios.length) continue;
+      const avg=errors.reduce((s,e)=>s+e,0)/errors.length;
+      const max=Math.max(...errors);
+      const cand={def,rootVoice,err:avg,max};
+      if(!best||cand.max<best.max-0.1||(Math.abs(cand.max-best.max)<0.1&&cand.err<best.err)) best=cand;
+    }
+  }
+  if(!best||best.max>8) return null;
+  const rootPc=pitchClassOfFreq(best.rootVoice.f);
+  const slashPc=pitchClassOfFreq(voicesArr[0].f);
+  const slash=slashPc!==rootPc?'/'+PC_SHARP[slashPc]:'';
+  return {
+    name:PC_SHARP[rootPc]+' '+best.def.title+slash,
+    title:best.def.title,
+    err:best.err,
+    exact:true
+  };
+}
 function detectActiveChord(){
   if(voices.size<3) return '';
   const arr=[...voices.values()].sort((a,b)=>a.f-b.f);
+  const harmonic=harmonicChordMatch(arr);
+  if(harmonic) return harmonic;
   const pcs=[...new Set(arr.map(v=>pitchClassOfFreq(v.f)))];
   if(pcs.length<3) return '';
   let best=null;
@@ -1826,19 +1909,35 @@ function drawChordIntervals(v){
     const hi=pts.reduce((a,b)=>a.f>=b.f?a:b);
     const cx=(lo.x+hi.x)/2;
     const peak=Math.max(v.rh+14,Math.min(lo.y,hi.y)-26);
-    const txt=chord.err>3?`${chord.name} ~${chord.err.toFixed(1)}c`:chord.name;
+    const txt=chord.exact?'Harmonic '+chord.name:(chord.err>3?`${chord.name} ~${chord.err.toFixed(1)}c`:chord.name);
     ctx.save();
     ctx.strokeStyle='rgba(255,215,64,.85)';
     ctx.lineWidth=1.5;
-    ctx.beginPath();
-    ctx.moveTo(lo.x,lo.y);
-    ctx.quadraticCurveTo(cx,2*peak-0.25*(lo.y+hi.y),hi.x,hi.y);
-    ctx.stroke();
     ctx.font='600 10px system-ui';
     const tw=Math.max(54,Math.min(v.W-8,ctx.measureText(txt).width+14));
     const th=16;
     const tx=Math.max(4,Math.min(v.W-tw-4,cx-tw/2));
     const ty=Math.max(v.rh+2,peak-th-2);
+    const labelCx=tx+tw/2;
+    const labelCy=ty+th/2;
+    const leadY=labelCy;
+
+    // Lead arcs meet the label from the left and right chord extremes.
+    ctx.beginPath();
+    ctx.moveTo(lo.x,lo.y);
+    ctx.quadraticCurveTo(labelCx,labelCy, labelCx,leadY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(hi.x,hi.y);
+    ctx.quadraticCurveTo(labelCx,labelCy, labelCx,leadY);
+    ctx.stroke();
+
+    // Also retain the broad outer bracket/arcs used as a visual chord span.
+    ctx.beginPath();
+    ctx.moveTo(lo.x,lo.y);
+    ctx.quadraticCurveTo(cx,Math.max(v.rh+12,ty-18),hi.x,hi.y);
+    ctx.stroke();
+
     ctx.fillStyle='rgba(10,12,20,.9)';
     ctx.fillRect(tx,ty,tw,th);
     ctx.strokeStyle='rgba(255,215,64,.92)';
