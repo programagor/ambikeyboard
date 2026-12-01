@@ -2058,6 +2058,7 @@ function drawView(v){
   ctx.fillStyle='#0a0d12'; ctx.fillRect(0,0,W,H);
   const actFs=[...voices.values()].map(vv=>vv.logf);
   const activeChord=detectActiveChord();
+  const activeChordKeys=new Set(activeChord&&Array.isArray(activeChord.members)?activeChord.members:[]);
   const chordFs=(activeChord&&Array.isArray(activeChord.members))
     ?activeChord.members.map(k=>voices.get(k)).filter(Boolean).map(vv=>Math.log2(vv.f))
     :[];
@@ -2106,7 +2107,7 @@ function drawView(v){
         ctx.fillStyle='rgba(255,255,255,'+a.toFixed(3)+')'; ctx.fill();
       }
     }
-    if(chordFs.length&&chordC[i]<=EXACT_C){
+    if(activeChordKeys.has(v.pts[i].key)){
       ctx.fillStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.16)':'rgba(64,230,255,.30)';
       ctx.fill();
     }
@@ -2124,6 +2125,13 @@ function drawView(v){
       if(!splitSensitive){ ctx.strokeStyle='#ffd700'; ctx.lineWidth=2; strokeCell(v,i); }
     } else if(settings.haloOn&&cm<=NEAR_C){
       if(!splitSensitive){ ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.2; strokeCell(v,i); }
+    }
+    if(activeChordKeys.has(p.key)){
+      if(!splitSensitive){
+        ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
+        ctx.lineWidth=2.6;
+        strokeCell(v,i);
+      }
     }
     if(pendKeys&&pendKeys.has(p.key)){ ctx.save(); ctx.setLineDash([4,3]);
       ctx.strokeStyle='#ff5d73'; ctx.lineWidth=2; strokeCell(v,i); ctx.restore(); }
