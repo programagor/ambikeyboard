@@ -74,6 +74,9 @@ body.hideSliders .vcv{height:100%;}
 .vhbar{position:absolute;left:0;right:0;bottom:0;height:var(--hbh);background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px;touch-action:none;z-index:2;}
 body.hideSliders .vhbar{display:none;}
 .vhbar .htrack{position:relative;flex:1;height:22px;}
+.vhbar .hscale{position:absolute;inset:0;pointer-events:none;overflow:hidden;}
+.vhbar .hoct{position:absolute;top:3px;bottom:3px;width:1px;background:#7f90ab77;transform:translateX(-0.5px);}
+.vhbar .hoct::after{content:attr(data-lab);position:absolute;top:-2px;left:3px;font-size:.55rem;color:#7f90ab;white-space:nowrap;line-height:1;}
 .vhbar .hsel{position:absolute;top:1px;bottom:1px;background:#ffa02822;border:1px solid var(--accent);border-radius:4px;cursor:grab;touch-action:none;}
 .vhbar .hth{position:absolute;top:-1px;bottom:-1px;width:18px;background:var(--accent);border-radius:4px;cursor:ew-resize;transform:translateX(-9px);touch-action:none;}
 .vhbar button.vhb{flex:none;padding:2px 5px;display:inline-flex;align-items:center;}
@@ -1399,7 +1402,7 @@ function ensureViewDom(v){
   rpin.appendChild(rcv);
   const hb=document.createElement('div'); hb.className='vhbar';
   hb.innerHTML=`<button class="vhb bAdd" title="Add row to this view">${ic('plus',11)}</button>
-   <div class="htrack"><div class="hsel"></div><div class="hth t1"></div><div class="hth t2"></div></div>
+   <div class="htrack"><div class="hscale"></div><div class="hsel"></div><div class="hth t1"></div><div class="hth t2"></div></div>
    <button class="vhb bRul" title="Show/hide ruler &amp; spectrum strip for this view">${ic('ruler',12)}</button>
    <button class="vhb bZo" title="Zoom out">${ic('zoomOut',12)}</button>
    <button class="vhb bZi" title="Zoom in">${ic('zoomIn',12)}</button>
@@ -1412,6 +1415,7 @@ function ensureViewDom(v){
   v.panel=panel; v.cv=cvEl; v.ctx=cvEl.getContext('2d');
   v.rulerPin=rpin; v.rulerCv=rcv; v.rulerCtx=rcv.getContext('2d');
   v.hb=hb; v.htrack=hb.querySelector('.htrack');
+  v.hscale=hb.querySelector('.hscale');
   v.hsel=hb.querySelector('.hsel'); v.hth1=hb.querySelector('.t1'); v.hth2=hb.querySelector('.t2');
   v.bRul=hb.querySelector('.bRul');
   v.bRul.classList.toggle('toggledOn', v.ruler!==false);
@@ -3152,9 +3156,23 @@ function updateReadout(){
 
 /* ================= sliders ================= */
 const vbar=document.getElementById('vbar'), vthumb=document.getElementById('vthumb');
+function updateHScale(v){
+  if(!v.hscale) return;
+  const A4=settings.A4;
+  const mLo=Math.ceil(69+12*(DOML-Math.log2(A4)));
+  const mHi=Math.floor(69+12*(DOMH-Math.log2(A4)));
+  let html='';
+  for(let m=mLo;m<=mHi;m++){
+    if((((m%12)+12)%12)!==0) continue;
+    const x=(Math.log2(A4)+(m-69)/12-DOML)/(DOMH-DOML)*100;
+    html+=`<span class="hoct" style="left:${x.toFixed(5)}%" data-lab="${NN[0]}${Math.floor(m/12)-1}"></span>`;
+  }
+  v.hscale.innerHTML=html;
+}
 function updateBars(){
   for(const v of views){
     if(!v.htrack) continue;
+    updateHScale(v);
     const f1=(v.xMin-DOML)/(DOMH-DOML), f2=(v.xMax-DOML)/(DOMH-DOML);
     v.hth1.style.left=(f1*100)+'%'; v.hth2.style.left=(f2*100)+'%';
     v.hsel.style.left=(f1*100)+'%'; v.hsel.style.width=((f2-f1)*100)+'%';
