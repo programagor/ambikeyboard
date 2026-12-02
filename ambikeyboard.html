@@ -3768,6 +3768,7 @@ function openRowModal(r){
   $('mPreset').onchange=e=>{
     const name=e.target.value;
     if(name){
+      $('mLabel').value=name;
       $('mRat').value=PRESETS[name];
       if(PRESET_REPEAT[name]){
         $('mRepOn').checked=true;
