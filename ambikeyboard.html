@@ -85,7 +85,7 @@ body.hideSliders .vhbar{display:none;}
 #interval .dim{opacity:.62;}
 #readout{flex:none;color:#ffd700;font-family:monospace;}
 #oscScope{position:absolute;right:10px;bottom:10px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:6}
-#modalBack{position:fixed;top:0;left:0;right:0;bottom:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10000;}
+#modalBack{position:fixed;top:0;left:0;right:0;bottom:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:2147483647!important;isolation:isolate;}
 #modalBack.open{display:flex;}
 #modalBox{background:var(--panel);border:1px solid #2b3648;border-radius:12px;padding:16px;width:min(560px,94vw);max-height:88vh;overflow:auto;box-shadow:0 12px 44px #000c;}
 #modalBack.innerScrollMode #modalBox{overflow:hidden;display:flex;flex-direction:column;}
@@ -3202,16 +3202,19 @@ vthumb.addEventListener('pointerdown',dragWindow(e=>{
 const modalBack=document.getElementById('modalBack'), modalBody=document.getElementById('modalBody');
 let modalCloseHook=null;
 function openModal(html,mode=''){
+  document.body.appendChild(modalBack);
   modalBody.innerHTML=html;
   modalBack.classList.remove('helpMode','innerScrollMode');
   modalCloseHook=null;
   if(mode==='help') modalBack.classList.add('helpMode');
   else if(mode==='inner-scroll') modalBack.classList.add('innerScrollMode');
   modalBack.classList.add('open');
+  document.body.classList.add('modalOpen');
 }
 function closeModal(){
   if(modalCloseHook){ const fn=modalCloseHook; modalCloseHook=null; fn(); }
   modalBack.classList.remove('open','helpMode','innerScrollMode');
+  document.body.classList.remove('modalOpen');
 }
 modalBack.addEventListener('pointerdown',e=>{ if(e.target===modalBack) closeModal(); });
 
