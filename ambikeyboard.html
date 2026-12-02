@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>ISOCTA ScaleLab — Harmonic Keyboard</title>
 <style>
-:root{--bg:#0b0e13;--panel:#12171f;--line:#222b3a;--accent:#ffa028;--accent2:#4fd1e0;--text:#e9e6e0;--dim:#8b95a8;--danger:#ff5d73;--hbh:30px;}
+:root{--bg:#0b0e13;--panel:#12171f;--line:#222b3a;--accent:#ffa028;--accent2:#4fd1e0;--text:#e9e6e0;--dim:#8b95a8;--danger:#ff5d73;--hbh:30px;--rhh:30px;}
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;}
 body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;}
@@ -69,6 +69,8 @@ body.hideHeaders #headers{display:none;}
 .vpanel{position:absolute;left:0;right:0;overflow:visible;}
 .vcv{position:absolute;top:0;left:0;right:0;width:100%;height:calc(100% - var(--hbh));touch-action:none;display:block;}
 body.hideSliders .vcv{height:100%;}
+.vrulerPin{position:absolute;left:0;right:0;height:var(--rhh);display:none;pointer-events:none;z-index:3;}
+.vrulerCv{position:absolute;inset:0;width:100%;height:100%;display:block;}
 .vhbar{position:absolute;left:0;right:0;bottom:0;height:var(--hbh);background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px;touch-action:none;z-index:2;}
 body.hideSliders .vhbar{display:none;}
 .vhbar .htrack{position:relative;flex:1;height:22px;}
@@ -83,8 +85,10 @@ body.hideSliders .vhbar{display:none;}
 #interval .dim{opacity:.62;}
 #readout{flex:none;color:#ffd700;font-family:monospace;}
 #oscScope{position:absolute;right:10px;bottom:10px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:6}
-#modalBack{position:fixed;top:0;left:0;right:0;bottom:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:50;}
+#modalBack{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;display:none;align-items:center;justify-content:center;color:var(--text);}
+#modalBack::backdrop{background:#000a;}
 #modalBack.open{display:flex;}
+#modalBack.open::backdrop{background:#000a;}
 #modalBox{background:var(--panel);border:1px solid #2b3648;border-radius:12px;padding:16px;width:min(560px,94vw);max-height:88vh;overflow:auto;box-shadow:0 12px 44px #000c;}
 #modalBack.innerScrollMode #modalBox{overflow:hidden;display:flex;flex-direction:column;}
 #modalBack.innerScrollMode #modalBody{display:flex;flex-direction:column;max-height:calc(88vh - 32px);min-height:0;}
@@ -196,7 +200,7 @@ body.hideSliders .vhbar{display:none;}
 </div>
 <div id="statusBar"><span id="hint"></span><span id="interval"></span><span id="readout"></span></div>
 
-<div id="modalBack"><div id="modalBox"><div id="modalBody"></div></div></div>
+<dialog id="modalBack"><div id="modalBox"><div id="modalBody"></div></div></dialog>
 <input type="file" id="fileInput" accept=".json,.txt,application/json" style="display:none">
 
 <script>
@@ -1382,6 +1386,9 @@ function ensureViewDom(v){
   if(v.panel) return;
   const panel=document.createElement('div'); panel.className='vpanel';
   const cvEl=document.createElement('canvas'); cvEl.className='vcv';
+  const rpin=document.createElement('div'); rpin.className='vrulerPin';
+  const rcv=document.createElement('canvas'); rcv.className='vrulerCv';
+  rpin.appendChild(rcv);
   const hb=document.createElement('div'); hb.className='vhbar';
   hb.innerHTML=`<button class="vhb bAdd" title="Add row to this view">${ic('plus',11)}</button>
    <div class="htrack"><div class="hsel"></div><div class="hth t1"></div><div class="hth t2"></div></div>
@@ -1393,7 +1400,9 @@ function ensureViewDom(v){
    <button class="vhb bDel" title="Delete this view (rows move up into the previous view)">${ic('x',11)}</button>`;
   panel.appendChild(cvEl); panel.appendChild(hb);
   document.getElementById('viewStack').appendChild(panel);
+  document.getElementById('viewStack').appendChild(rpin);
   v.panel=panel; v.cv=cvEl; v.ctx=cvEl.getContext('2d');
+  v.rulerPin=rpin; v.rulerCv=rcv; v.rulerCtx=rcv.getContext('2d');
   v.hb=hb; v.htrack=hb.querySelector('.htrack');
   v.hsel=hb.querySelector('.hsel'); v.hth1=hb.querySelector('.t1'); v.hth2=hb.querySelector('.t2');
   v.bRul=hb.querySelector('.bRul');
@@ -1410,6 +1419,7 @@ function ensureViewDom(v){
     const tgt=views[vi>0?vi-1:1];
     tgt.rows.push(...v.rows);
     views.splice(vi,1);
+    if(v.rulerPin) v.rulerPin.remove();
     v.panel.remove();
     rebuild();
   };
@@ -1437,6 +1447,13 @@ function sizeViewCanvas(v){
     v.cv.width=Math.round(w*dpr); v.cv.height=Math.round(h*dpr);
   }
   v.ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(v.rulerCv&&v.rulerCtx){
+    const rw=v.rulerCv.clientWidth, rh=v.rulerCv.clientHeight;
+    if(v.rulerCv.width!==Math.round(rw*dpr)||v.rulerCv.height!==Math.round(rh*dpr)){
+      v.rulerCv.width=Math.round(rw*dpr); v.rulerCv.height=Math.round(rh*dpr);
+    }
+    v.rulerCtx.setTransform(dpr,0,0,dpr,0,0);
+  }
   v.W=w; v.H=h;
 }
 function computeLayout(){
@@ -1455,12 +1472,49 @@ function computeLayout(){
   totalStackH=acc;
   const maxScroll=Math.max(0,totalStackH-wrapH);
   view.yScroll=Math.max(0,Math.min(view.yScroll,maxScroll));
-  for(const v of views){
+  for(let i=0;i<views.length;i++){
+    const v=views[i];
     v.screenTop=v.top-view.yScroll;
     v.panel.style.top=v.screenTop+'px';
     v.panel.style.height=v.panelH+'px';
+    v.panel.style.zIndex=String(100-i);
     v.ltops=[]; let cum=v.rh;
     for(const r of v.rows){ v.ltops.push(cum); cum+=r.height; }
+    const panelTop=v.screenTop;
+    const panelBottom=panelTop+v.panelH;
+    if(v.rulerPin){
+      if(v.rh<=0||panelBottom<=0||panelTop>=wrapH){
+        v.rulerPin.style.display='none';
+      }else{
+        let pinnedTop=0;
+        if(i<views.length-1){
+          const nextTop=views[i+1].screenTop;
+          if(nextTop<v.rh){
+            pinnedTop=Math.max(-v.rh,Math.min(nextTop-v.rh,0));
+          }
+        }
+        v.rulerPin.style.zIndex=String(1000-i);
+        v.rulerPin.style.left='0';
+        v.rulerPin.style.right='0';
+        const sticky=panelTop<0&&panelBottom>0&&(pinnedTop<wrapH)&&(pinnedTop+v.rh>0);
+        if(sticky){
+          v.rulerPin.style.display='block';
+          v.rulerPin.style.top=pinnedTop+'px';
+        }else{
+          v.rulerPin.style.display='none';
+        }
+      }
+    }
+    if(v.hb){
+      if(hid){
+        v.hb.style.display='none';
+      }else{
+        const hbTop=Math.max(panelTop+v.rh,Math.min(wrapH-HBH,panelBottom-HBH));
+        v.hb.style.display='flex';
+        v.hb.style.top=(hbTop-panelTop)+'px';
+        v.hb.style.bottom='auto';
+      }
+    }
     if(v.bRul) v.bRul.classList.toggle('toggledOn', v.ruler!==false);
     sizeViewCanvas(v);
   }
@@ -1885,8 +1939,7 @@ function drawMergedRunChars(v,run,compositeAnchor,avoidRect){
     ctx.restore();
   }
 }
-function drawRulerPin(v,x,char,color,dashed){
-  const ctx=v.ctx;
+function drawRulerPin(ctx,x,char,color,dashed){
   ctx.save();
   ctx.fillStyle=color; ctx.strokeStyle=color;
   if(dashed) ctx.setLineDash([3,2]);
@@ -2209,7 +2262,11 @@ function drawView(v){
   ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=2;
   ctx.beginPath(); ctx.moveTo(0,H-.5); ctx.lineTo(W,H-.5); ctx.stroke();
   drawGrid(v);
-  if(rh>0){ drawRulerStrip(v); drawRulerPins(v); }
+  if(rh>0){
+    drawRulerStrip(v);
+    drawRulerPins(v);
+    drawPinnedRuler(v);
+  }
 }
 function drawAll(){ for(const v of views) drawView(v); }
 function drawGrid(v){
@@ -2226,8 +2283,8 @@ function drawGrid(v){
     ctx.beginPath(); ctx.moveTo(x,rh); ctx.lineTo(x,H); ctx.stroke();
   }
 }
-function drawRulerStrip(v){
-  const ctx=v.ctx, A4=settings.A4, W=v.W;
+function drawRulerStrip(v,ctx=v.ctx){
+  const A4=settings.A4, W=v.W;
   ctx.fillStyle='#10141c'; ctx.fillRect(0,0,W,rulerH);
   if(settings.fftOn&&analyser&&fftData&&actx){
     const sr=actx.sampleRate, binHz=sr/analyser.fftSize;
@@ -2269,23 +2326,30 @@ function drawRulerStrip(v){
   }
   ctx.strokeStyle='#222b3a'; ctx.beginPath(); ctx.moveTo(0,rulerH-.5); ctx.lineTo(W,rulerH-.5); ctx.stroke();
 }
-function drawRulerPins(v){
+function drawRulerPins(v,ctx=v.ctx){
   for(const [k,b] of bindings){
     const seq=(Array.isArray(b.seq)&&b.seq.length)?b.seq:[b];
     for(const s of seq){
       if(s.fixed==null) continue;
       const x=xToPxV(v,Math.log2(s.fixed));
       if(x<8||x>v.W-8) continue;
-      drawRulerPin(v,x,bindLabel(k),'#ffd700',false);
+      drawRulerPin(ctx,x,bindLabel(k),'#ffd700',false);
     }
   }
   if(pendingPad&&pendingShift){
     const seq=pendingPad.seq||[{f:pendingPad.f}];
     for(const p of seq){
       const x=Math.max(8,Math.min(v.W-8,xToPxV(v,Math.log2(p.f))));
-      drawRulerPin(v,x,'?','#ff5d73',true);
+      drawRulerPin(ctx,x,'?','#ff5d73',true);
     }
   }
+}
+function drawPinnedRuler(v){
+  if(!v.rulerCtx||!v.rulerCv||v.rh<=0||v.rulerPin.style.display==='none') return;
+  const ctx=v.rulerCtx;
+  ctx.clearRect(0,0,v.rulerCv.clientWidth,v.rulerCv.clientHeight);
+  drawRulerStrip(v,ctx);
+  drawRulerPins(v,ctx);
 }
 let fftFrame=0;
 const SCOPE_MAX_TRACES_PER_SECOND=30;
@@ -2540,6 +2604,7 @@ function fftLoop(){
     v.ctx.beginPath(); v.ctx.rect(0,0,v.W,rulerH); v.ctx.clip();
     drawRulerStrip(v);
     v.ctx.restore();
+    drawPinnedRuler(v);
   }
 }
 requestAnimationFrame(fftLoop);
@@ -3144,18 +3209,26 @@ function openModal(html,mode=''){
   modalCloseHook=null;
   if(mode==='help') modalBack.classList.add('helpMode');
   else if(mode==='inner-scroll') modalBack.classList.add('innerScrollMode');
+  if(typeof modalBack.showModal==='function'){
+    if(!modalBack.open) modalBack.showModal();
+  }
   modalBack.classList.add('open');
+  document.body.classList.add('modalOpen');
 }
 function closeModal(){
   if(modalCloseHook){ const fn=modalCloseHook; modalCloseHook=null; fn(); }
   modalBack.classList.remove('open','helpMode','innerScrollMode');
+  if(modalBack.open) modalBack.close();
+  document.body.classList.remove('modalOpen');
 }
 modalBack.addEventListener('pointerdown',e=>{ if(e.target===modalBack) closeModal(); });
+modalBack.addEventListener('cancel',e=>{ e.preventDefault(); closeModal(); });
+modalBack.addEventListener('close',()=>{ modalBack.classList.remove('open','helpMode','innerScrollMode'); document.body.classList.remove('modalOpen'); });
 
 function openHelpModal(){
   const topics=[
    ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
-   ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
+   ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Rulers and range bars stay pinned for every visible view, then are pushed away by the next view.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
    ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
    ['Getting started','projects','Projects & sharing','<h3>Projects &amp; sharing</h3><p><b>Save</b> stores named projects in this browser and thumbnails their current canvas. <b>Load</b> opens the project browser. <b>New</b> starts a small blank scene.</p><p><b>Share</b> compresses the workspace into a URL fragment. Settings also provides raw JSON export/import and the project browser supports files. The automatic session restore is separate from named saves.</p>'],
