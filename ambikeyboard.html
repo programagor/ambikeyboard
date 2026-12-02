@@ -1467,6 +1467,7 @@ function computeLayout(){
     v.screenTop=v.top-view.yScroll;
     v.panel.style.top=v.screenTop+'px';
     v.panel.style.height=v.panelH+'px';
+    v.panel.style.zIndex=String(1000-i);
     const rulerY=Math.max(0,Math.min(v.panelH-rulerH, -v.screenTop));
     if(v.rv){
       v.rv.style.display=v.rh>0?'block':'none';
