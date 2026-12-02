@@ -69,7 +69,7 @@ body.hideHeaders #headers{display:none;}
 .vpanel{position:absolute;left:0;right:0;overflow:visible;}
 .vcv{position:absolute;top:0;left:0;right:0;width:100%;height:calc(100% - var(--hbh));touch-action:none;display:block;}
 body.hideSliders .vcv{height:100%;}
-.vruler{position:absolute;left:0;right:0;top:0;height:30px;pointer-events:none;z-index:3;display:none;}
+.vruler{position:absolute;left:0;right:0;top:0;width:100%;height:30px;display:block;pointer-events:none;z-index:3;}
 .vhbar{position:absolute;left:0;right:0;bottom:0;height:var(--hbh);background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px;touch-action:none;z-index:2;}
 body.hideSliders .vhbar{display:none;}
 .vhbar .htrack{position:relative;flex:1;height:22px;}
@@ -1462,7 +1462,8 @@ function computeLayout(){
   totalStackH=acc;
   const maxScroll=Math.max(0,totalStackH-wrapH);
   view.yScroll=Math.max(0,Math.min(view.yScroll,maxScroll));
-  for(const v of views){
+  for(let i=0;i<views.length;i++){
+    const v=views[i];
     v.screenTop=v.top-view.yScroll;
     v.panel.style.top=v.screenTop+'px';
     v.panel.style.height=v.panelH+'px';
@@ -1475,7 +1476,9 @@ function computeLayout(){
       const vb=v.screenTop+v.panelH;
       let hbLocal=v.panelH-HBH;
       if(vb>0&&v.screenTop<wrapH){
-        const hbScreen=Math.max(0,Math.min(wrapH-HBH, v.screenTop+v.panelH-HBH));
+        const nextTop=i+1<views.length?views[i+1].top-view.yScroll:Infinity;
+        const maxSticky=Math.min(wrapH-HBH, nextTop-HBH);
+        const hbScreen=Math.max(0,Math.min(maxSticky, v.screenTop+v.panelH-HBH));
         hbLocal=hbScreen-v.screenTop;
       }
       v.hb.style.top=hbLocal+'px';
@@ -2446,7 +2449,7 @@ function freeRunScopeCapture(clock,bufferStart,sampleRate,dataLength,availableUn
 function drawOscilloscope(){
   const cv=document.getElementById('oscScope');
   if(!cv) return;
-  if(!settings.oscOn||!analyser||!actx){
+  if(!settings.oscOn){
     cv.style.display='none';
     resetOscilloscope();
     return;
@@ -2454,6 +2457,21 @@ function drawOscilloscope(){
   cv.style.display='block';
   const w=cv.clientWidth, h=cv.clientHeight;
   if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='rgba(7,10,15,.92)';
+  ctx.fillRect(0,0,w,h);
+  if(!analyser||!actx){
+    ctx.strokeStyle='rgba(80,95,120,.55)';
+    ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(0,h/2+.5); ctx.lineTo(w,h/2+.5); ctx.stroke();
+    ctx.strokeStyle='rgba(80,95,120,.28)';
+    ctx.beginPath(); ctx.moveTo(w/2+.5,0); ctx.lineTo(w/2+.5,h); ctx.stroke();
+    ctx.fillStyle='rgba(170,190,220,.85)';
+    ctx.font='10px monospace';
+    ctx.fillText('scope waiting for audio',8,10);
+    return;
+  }
   if(!oscPhosphorCanvas||oscPhosphorCanvas.width!==w||oscPhosphorCanvas.height!==h){
     oscPhosphorCanvas=document.createElement('canvas');
     oscPhosphorCanvas.width=w; oscPhosphorCanvas.height=h;
@@ -2519,10 +2537,6 @@ function drawOscilloscope(){
     }
     traceCtx.stroke();
   }
-  const ctx=cv.getContext('2d');
-  ctx.clearRect(0,0,w,h);
-  ctx.fillStyle='rgba(7,10,15,.92)';
-  ctx.fillRect(0,0,w,h);
   const displayAmpScale=Math.max(.05,Math.min(12,oscCaptureClock.amplitudeScale||1));
   const visibleHalfAmp=.5/displayAmpScale;
   const usedY=new Set();
