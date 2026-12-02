@@ -4039,8 +4039,7 @@ function openGlobalModal(){
     <div class="frow"><label>MIDI out</label><button id="mMidi" style="flex:none">${midi.enabled?'Disconnect':'Connect…'}</button>
       <select id="mMidiDev" style="flex:1">
         ${midiOutDevs.length? midiOutDevs.map(o=>`<option value="${o.id}"${o.id===midi.outId?' selected':''}>${o.name}</option>`).join('') : '<option value="">(connect first)</option>'}
-      </select>
-      <span class="mhelp" style="margin:0" id="mMidiMsg">${midi.enabled?('→ '+(midi.out?midi.out.name:'(no device)')):''}</span></div>
+      </select></div>
     <div class="frow"><label>MIDI mode</label><select id="mMidiMode" style="flex:1">
         <option value="mpe"${!midi.mono?' selected':''}>MPE — one channel per note (ch 2–16, per-note pitch bend)</option>
         <option value="mono"${midi.mono?' selected':''}>Monophonic — single channel (any note-on legato)</option>
@@ -4055,8 +4054,7 @@ function openGlobalModal(){
     <div class="frow"><label>MIDI in</label><button id="mMidiInBtn" style="flex:none">${midiIn.enabled?'Disconnect':'Connect…'}</button>
       <select id="mMidiInDev" style="flex:1">
         ${midiInDevs.length? midiInDevs.map(o=>`<option value="${o.id}"${o.id===midiIn.inId?' selected':''}>${o.name}</option>`).join('') : '<option value="">(no input device)</option>'}
-      </select>
-      <span class="mhelp" style="margin:0" id="mMidiInMsg">${midiIn.enabled?(midiIn.input?('→ '+midiIn.input.name):'(no input)'):''}</span></div>
+      </select></div>
     <div class="frow"><label>In channel</label><select id="mMidiInCh" style="flex:1">
         <option value="0"${midiIn.channel===0?' selected':''}>Omni (all 16 channels)</option>
         ${[...Array(16)].map((_,i)=>`<option value="${i+1}"${midiIn.channel===i+1?' selected':''}>Channel ${i+1}</option>`).join('')}
@@ -4117,25 +4115,23 @@ function openGlobalModal(){
   $('mMidi').onclick=async ()=>{
     if(midi.enabled){ midiDisable(); openGlobalModal(); return; }
     try{ await midiEnable(); openGlobalModal(); }
-    catch(err){ $('mMidiMsg').textContent='⚠ '+err.message; }
+    catch(err){ hint('MIDI out: '+err.message); }
   };
   $('mMidiDev').onchange=e=>{
     midi.outId=e.target.value;
     if(midi.enabled&&midi.access){
       midiPickOutput(midi.outId);
       for(let ch=0;ch<16;ch++) midiSetupChan(ch);
-      $('mMidiMsg').textContent='→ '+(midi.out?midi.out.name:'(no device)');
     }
   };
   $('mMidiInBtn').onclick=async ()=>{
     if(midiIn.enabled){ midiInDisable(); openGlobalModal(); return; }
     try{ await midiInEnable(); openGlobalModal(); }
-    catch(err){ $('mMidiInMsg').textContent='⚠ '+err.message; }
+    catch(err){ hint('MIDI in: '+err.message); }
   };
   $('mMidiInDev').onchange=e=>{
     midiIn.inId=e.target.value;
     if(midiIn.enabled) midiWireInput();
-    $('mMidiInMsg').textContent=midiIn.input?('→ '+midiIn.input.name):'';
   };
   $('mMidiInCh').onchange=e=>{ midiIn.channel=+e.target.value; };
   const bias=$('mBias'), biasVal=$('mBiasVal');
