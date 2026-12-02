@@ -1468,20 +1468,26 @@ function computeLayout(){
     v.panel.style.top=v.screenTop+'px';
     v.panel.style.height=v.panelH+'px';
     v.panel.style.zIndex=String(1000-i);
-    const rulerY=Math.max(0,Math.min(v.panelH-rulerH, -v.screenTop));
+    const rulerVisible=v.screenTop<wrapH && v.screenTop+v.panelH>0;
+    const rulerY=Math.max(0,Math.min(wrapH-rulerH,v.screenTop));
     if(v.rv){
-      v.rv.style.display=v.rh>0?'block':'none';
+      v.rv.style.display=v.rh>0&&rulerVisible?'block':'none';
       v.rv.style.top=rulerY+'px';
     }
     if(v.hb){
-      const vb=v.screenTop+v.panelH;
-      let hbLocal=v.panelH-HBH;
-      if(vb>0&&v.screenTop<wrapH){
-        const nextTop=i+1<views.length?views[i+1].top-view.yScroll:Infinity;
-        const maxSticky=Math.min(wrapH-HBH, nextTop-HBH);
-        const hbScreen=Math.max(0,Math.min(maxSticky, v.screenTop+v.panelH-HBH));
-        hbLocal=hbScreen-v.screenTop;
-      }
+      const bottomBoundary=wrapH-HBH;
+      const naturalBottom=v.screenTop+v.panelH-HBH;
+      const nextTop=i+1<views.length?views[i+1].top-view.yScroll:Infinity;
+      const pushedBottom=nextTop-HBH;
+      let hbScreen=Math.min(naturalBottom,bottomBoundary,pushedBottom);
+      hbScreen=Math.max(-HBH,Math.min(bottomBoundary,hbScreen));
+      const hbLocal=hbScreen-v.screenTop;
+      const sliderVisible=!hid&&
+        v.screenTop<v.screenTop+v.panelH &&
+        v.screenTop+v.panelH>0 &&
+        hbScreen>-HBH &&
+        hbScreen<wrapH;
+      v.hb.style.display=sliderVisible?'flex':'none';
       v.hb.style.top=hbLocal+'px';
       v.hb.style.bottom='auto';
     }
