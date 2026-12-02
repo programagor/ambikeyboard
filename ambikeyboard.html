@@ -323,6 +323,35 @@ function rowFromTemplate(expr){
 function yScaleOf(){ return Math.pow(1000, 1 - 2*settings.vBias); }
 const gcd=(a,b)=>b?gcd(b,a%b):a;
 const clamp01=x=>Math.max(0,Math.min(1,x));
+function gcdBig(a,b){ return b?gcdBig(b,a%b):a; }
+function spawnLabel(base,padLabel){
+  const suffix=padLabel==='1'?'×1':padLabel;
+  const parts=(String(base||'').trim()+' '+String(suffix||'').trim()).trim().split(/\s+/);
+  const factors=[];
+  for(let i=parts.length-1;i>=0;i--){
+    const m=parts[i].match(/^([×÷])?(\d+)(?:\/(\d+))?$/);
+    if(!m||((m[1]==null)&&m[3]==null)) break;
+    const den=BigInt(m[3]||'1');
+    if(den===0n) break;
+    const num=BigInt(m[2]);
+    if(num===0n) break;
+    factors.unshift(m[1]==='÷'
+      ? {n:den,d:num,op:m[1]}
+      : {n:num,d:den,op:m[1]||''});
+  }
+  if(!factors.length) return parts.join(' ');
+  let n=1n, d=1n;
+  for(const f of factors){ n*=f.n; d*=f.d; }
+  if(!n||!d) return parts.join(' ');
+  const g=gcdBig(n,d); n/=g; d/=g;
+  const allMul=factors.every(f=>f.op==='×');
+  const allDiv=factors.every(f=>f.op==='÷');
+  let prefix='';
+  if(allMul) prefix='×';
+  else if(allDiv){ prefix='÷'; [n,d]=[d,n]; }
+  parts.splice(parts.length-factors.length,factors.length,prefix+(d===1n?n.toString():n+'/'+d));
+  return parts.join(' ');
+}
 function applyHdrW(){ document.getElementById('headers').style.width=(settings.hdrW||196)+'px'; }
 
 const PRESET_GROUPS=[
@@ -642,11 +671,27 @@ function refreshF0s(){
 /* ============ expression simplifier: collect → (bases × ratio × cents) ============ */
 function toCents(v){ const c=1200*Math.log2(v); const r=Math.round(c);
   return Math.abs(c-r)<1e-6 ? r : null; }
-function niceFrac(v){ for(let q=1;q<=64;q++){ const p=Math.round(v*q);
-  if(p>0&&p<1000&&Math.abs(v-p/q)<1e-9) return [p,q]; } return null; }
+function niceFrac(v){
+  if(!(v>0)||!isFinite(v)) return null;
+  let x=v, p0=0n, p1=1n, q0=1n, q1=0n;
+  for(let i=0;i<32;i++){
+    const a=BigInt(Math.floor(x));
+    const p=a*p1+p0, q=a*q1+q0;
+    if(q>1000000n) break;
+    const pn=Number(p), qn=Number(q);
+    if(pn>0&&pn<1000000&&Math.abs(v-pn/qn)<1e-12) return [pn,qn];
+    const rem=x-Number(a);
+    if(rem<1e-14) break;
+    x=1/rem;
+    p0=p1; p1=p; q0=q1; q1=q;
+  }
+  return null;
+}
 function fmtNum(v){
   if(Number.isInteger(v)) return String(v);
-  return v.toFixed(4).replace(/0+$/,'').replace(/\.$/,'');
+  const fr=niceFrac(v);
+  if(fr) return fr[1]===1?String(fr[0]):fr[0]+'/'+fr[1];
+  return Number(v.toPrecision(12)).toString();
 }
 function pureNum(ast){
   switch(ast.op){
@@ -2976,11 +3021,11 @@ function doSpawn(pt,absolute){
   if(rowSpawn){
     nr=mkRow(Object.assign({},rowTemplateFrom(src),{
       expr,
-      label:(src.label||src.id)+' '+(pt.label==='1'?'×1':pt.label)
+      label:spawnLabel(src.label||src.id,pt.label)
     }));
   }else{
     nr=rowFromTemplate(expr);
-    nr.label=(src.label||src.id)+' '+(pt.label==='1'?'×1':pt.label);
+    nr.label=spawnLabel(src.label||src.id,pt.label);
   }
   const afterRow=findRow(spawnArm.afterId)||src;
   const vv=viewOfRow(afterRow);
