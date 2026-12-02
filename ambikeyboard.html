@@ -99,6 +99,23 @@ body.hideSliders .vhbar{display:none;}
 #modalBack.innerScrollMode .modalScroll{flex:1;min-height:0;overflow:auto;padding-right:8px;margin-right:-8px;}
 #modalBack.innerScrollMode .modalFoot{padding-top:10px;border-top:1px solid var(--line);}
 #modalBox h2{font-size:.95rem;margin-bottom:10px;letter-spacing:.04em;}
+#modalBack.bindingsMode #modalBox{width:min(860px,96vw);}
+#bkList{max-height:55vh;overflow-y:auto;overflow-x:hidden;padding-right:4px;}
+#bkList .frow{display:grid;grid-template-columns:minmax(170px,190px) 82px minmax(180px,1fr) minmax(140px,.8fr) 32px;align-items:center;gap:8px;}
+#bkList .bkTrigger{display:flex;align-items:center;gap:6px;min-width:0;}
+#bkList .bkTrigger>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#bkList .bkSeq{width:100%;min-width:0;}
+#bkList .bkInfo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#bkList .bkDel{width:32px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;}
+@media(max-width:700px){
+  #modalBack.bindingsMode #modalBox{width:96vw;}
+  #bkList .frow{grid-template-columns:minmax(150px,1fr) 82px 32px;row-gap:6px;}
+  #bkList .bkTrigger{grid-column:1;grid-row:1;}
+  #bkList .bkType{grid-column:2;grid-row:1;}
+  #bkList .bkDel{grid-column:3;grid-row:1;}
+  #bkList .bkSeq{grid-column:1/3;grid-row:2;}
+  #bkList .bkInfo{grid-column:3;grid-row:2;width:140px;justify-self:end;}
+}
 .frow{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:.82rem;}
 .frow>label{flex:none;width:105px;color:#9aa8c2;text-align:right;}
 .frow input[type=text],.frow input[type=number],.frow select,.frow textarea{min-width:0;flex:1;}
@@ -246,7 +263,7 @@ function defaultParts(){ return [1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(
 const synth = { wave:'triangle', a:0.01, d:0.12, s:0.7, r:0.3, vol:0.6, partials:defaultParts() };
 const midi = { access:null, out:null, enabled:false, outId:'', bendRange:48, mono:false, monoCh:1,
   rr:1, chanAssign:new Map(), monoKey:null, monoNote:-1 };
-const midiIn = { enabled:false, inId:'', channel:0, input:null, activeNotes:new Set() };
+const midiIn = { enabled:false, inId:'', channel:0, input:null, activeNotes:new Map() };
 const DOML = Math.log2(16), DOMH = Math.log2(16384);
 const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
@@ -1031,7 +1048,7 @@ function envOf(row){
   if(!row||!row.adsr) return g; const o=row.adsr;
   return { a:o.a??g.a, d:o.d??g.d, s:o.s??g.s, r:o.r??g.r };
 }
-function startVoice(key,f,row,padKey){
+function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
   ensureAudio();
   const ex=voices.get(key);
   if(ex){
@@ -1041,7 +1058,8 @@ function startVoice(key,f,row,padKey){
   if(voices.size>=24){ stopVoice(voices.keys().next().value,true); }
   const env=envOf(row);
   const wv=(row&&row.wave)||synth.wave;
-  const g=actx.createGain(); const t=actx.currentTime, peak=0.25;
+  const amp=Math.max(0,Math.min(1,+velocity||0));
+  const g=actx.createGain(); const t=actx.currentTime, peak=0.25*amp;
   g.gain.setValueAtTime(0,t);
   g.gain.linearRampToValueAtTime(peak,t+env.a);
   g.gain.setTargetAtTime(peak*env.s,t+env.a,env.d/3);
@@ -1067,7 +1085,7 @@ function startVoice(key,f,row,padKey){
   }
   voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder});
   noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
-  midiNoteOn(key,f);
+  midiNoteOn(key,f,Math.max(1,Math.min(127,Math.round(+midiVelocity||100))));
 }
 function stopVoice(key,silent){
   const v=voices.get(key); if(!v) return;
@@ -1125,22 +1143,23 @@ function midiSetupChan(ch){
   midi.out.send([c,6,midi.bendRange&127]); midi.out.send([c,38,0]);
   midi.out.send([c,101,127]); midi.out.send([c,100,127]);
 }
-function midiNoteOn(key,f){
+function midiNoteOn(key,f,velocity=100){
   if(!midi.enabled||!midi.out) return;
   try{
     const mf=69+12*Math.log2(f/settings.A4);
     let n=Math.max(0,Math.min(127,Math.round(mf)));
     const bv=Math.max(0,Math.min(16383,8192+Math.round((mf-n)/midi.bendRange*8192)));
     const lo=bv&127, hi=bv>>7;
+    const mv=Math.max(1,Math.min(127,Math.round(+velocity||100)));
     if(midi.mono){
       const mc=Math.max(0,Math.min(15,midi.monoCh-1));
       if(midi.monoKey!=null&&midi.monoNote>=0) midi.out.send([0x80|mc,midi.monoNote,64]);
-      midi.out.send([0xE0|mc,lo,hi]); midi.out.send([0x90|mc,n,100]);
+      midi.out.send([0xE0|mc,lo,hi]); midi.out.send([0x90|mc,n,mv]);
       midi.monoKey=key; midi.monoNote=n;
     } else {
       let ent=midi.chanAssign.get(key);
       if(!ent){ const ch=midi.rr; midi.rr=midi.rr%15+1; ent={ch}; midi.chanAssign.set(key,ent); }
-      midi.out.send([0xE0|ent.ch,lo,hi]); midi.out.send([0x90|ent.ch,n,100]);
+      midi.out.send([0xE0|ent.ch,lo,hi]); midi.out.send([0x90|ent.ch,n,mv]);
       ent.note=n;
     }
   }catch(e){}
@@ -1160,10 +1179,23 @@ function midiNoteOff(key){
 }
 
 /* ================= MIDI in (assignable trigger notes) ================= */
-function isMidiBindKey(k){ return /^m([0-9]|[1-9]\d|1[01]\d|12[0-7])$/.test(k); }
+function parseMidiBindKey(k){
+  let m=/^m([0-9]|[1-9]\d|1[01]\d|12[0-7])$/.exec(k);
+  if(m) return {channel:0,note:+m[1]};
+  m=/^m([1-9]|1[0-6]):([0-9]|[1-9]\d|1[01]\d|12[0-7])$/.exec(k);
+  if(m) return {channel:+m[1],note:+m[2]};
+  return null;
+}
+function isMidiBindKey(k){ return !!parseMidiBindKey(k); }
+function midiBindKey(note,channel){
+  const n=Math.max(0,Math.min(127,Math.round(+note||0)));
+  const ch=Math.round(+channel||0);
+  return (ch>=1&&ch<=16)?('m'+ch+':'+n):('m'+n);
+}
+function midiInRuntimeKey(ch,note){ return 'mi'+(ch+1)+':'+note; }
 function bindLabel(key){
-  const m=/^m(\d{1,3})$/.exec(key);
-  if(m) return '♪'+midiName(+m[1]);
+  const m=parseMidiBindKey(key);
+  if(m) return '♪'+midiName(m.note)+(m.channel?(' ch'+m.channel):'');
   return key===' '?'␣':key.toUpperCase();
 }
 function midiInputs(){ return midi.access?[...midi.access.inputs.values()]:[]; }
@@ -1180,7 +1212,7 @@ function midiInDisable(){
   midiIn.enabled=false;
 }
 function midiInReleaseHeldNotes(){
-  for(const note of midiIn.activeNotes) releaseBinding('m'+note);
+  for(const rk of midiIn.activeNotes.keys()) releaseBinding(rk);
   midiIn.activeNotes.clear();
 }
 function midiWireInput(){
@@ -1197,13 +1229,21 @@ function handleMidiIn(ev){
   const st=d[0], type=st&0xF0, ch=st&0x0F;
   if(midiIn.channel && ch!==midiIn.channel-1) return;
   const note=d[1]|0, vel=d[2]|0;
-  if(type===0x90&&vel>0) midiInPlayOn(note);
-  else if(type===0x80||(type===0x90&&vel===0)) midiInPlayOff(note);
+  if(type===0x90&&vel>0) midiInPlayOn(note,ch,vel);
+  else if(type===0x80||(type===0x90&&vel===0)) midiInPlayOff(note,ch);
 }
-function midiInPlayOn(note){
-  if(midiIn.activeNotes.has(note)) return;
-  midiIn.activeNotes.add(note);
-  const key='m'+note;
+function midiBindingLookup(note,ch){
+  const chKey=midiBindKey(note,ch+1);
+  if(bindings.has(chKey)) return {key:chKey,b:bindings.get(chKey)};
+  const omniKey=midiBindKey(note,0);
+  if(bindings.has(omniKey)) return {key:omniKey,b:bindings.get(omniKey)};
+  return null;
+}
+function midiInPlayOn(note,ch,velocity=100){
+  const runtimeKey=midiInRuntimeKey(ch,note);
+  if(midiIn.activeNotes.has(runtimeKey)) return;
+  midiIn.activeNotes.set(runtimeKey,true);
+  const key=midiBindKey(note,ch+1);
   if(assignMode){
     if(!pendingPad) return;
     const seq=(pendingPad.seq||[{row:pendingPad.row,mult:pendingPad.mult,f:pendingPad.f}]).map(p=>{
@@ -1214,17 +1254,19 @@ function midiInPlayOn(note){
     bindings.set(key,{rowId:s0.rowId,mult:s0.mult,fixed:s0.fixed,
       seq});
     const targetDesc=seq.map(s=>s.fixed!=null?('fixed '+fmtHz(s.fixed)+' Hz'):s.rowId+'*'+fmtNum(s.mult)).join(' · ');
-    hint('Bound MIDI ♪'+midiName(note)+' ('+note+') → '+targetDesc);
+    hint('Bound MIDI ♪'+midiName(note)+' ch'+(ch+1)+' ('+note+') → '+targetDesc);
     pendingPad=null; pendingShift=false; rebuild();
     return;
   }
-  const b=bindings.get(key); if(!b) return;
+  const hit=midiBindingLookup(note,ch); if(!hit) return;
   ensureAudio();
-  playBinding(key,b);
+  playBinding(runtimeKey,hit.b,Math.max(0,Math.min(1,velocity/127)),velocity);
 }
-function midiInPlayOff(note){
-  midiIn.activeNotes.delete(note);
-  releaseBinding('m'+note);
+function midiInPlayOff(note,ch){
+  const runtimeKey=midiInRuntimeKey(ch,note);
+  if(!midiIn.activeNotes.has(runtimeKey)) return;
+  midiIn.activeNotes.delete(runtimeKey);
+  releaseBinding(runtimeKey);
 }
 
 /* ================= core rebuild ================= */
@@ -2846,7 +2888,7 @@ function bindingTargets(b){
   }
   return out;
 }
-function playBinding(baseKey,b){
+function playBinding(baseKey,b,velocity=1,midiVelocity=100){
   for(const vk of (bindingActive.get(baseKey)||[])) releaseVoice(vk);
   const targets=bindingTargets(b);
   if(!targets.length){ drawAll(); updateReadout(); return; }
@@ -2857,8 +2899,8 @@ function playBinding(baseKey,b){
     ids.push(vk);
     if(t.row){
       touchRow(t.row,t.f,t.suffix);
-      if(!t.row.mute) startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult);
-    } else startVoice(vk,t.f,null,null);
+      if(!t.row.mute) startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult,velocity,midiVelocity);
+    } else startVoice(vk,t.f,null,null,velocity,midiVelocity);
   }
   bindingActive.set(baseKey,ids);
   drawAll(); scheduleGeom(); updateReadout();
@@ -3240,10 +3282,11 @@ const modalBack=document.getElementById('modalBack'), modalBody=document.getElem
 let modalCloseHook=null;
 function openModal(html,mode=''){
   modalBody.innerHTML=html;
-  modalBack.classList.remove('helpMode','innerScrollMode');
+  modalBack.classList.remove('helpMode','innerScrollMode','bindingsMode');
   modalCloseHook=null;
   if(mode==='help') modalBack.classList.add('helpMode');
   else if(mode==='inner-scroll') modalBack.classList.add('innerScrollMode');
+  else if(mode==='bindings') modalBack.classList.add('bindingsMode');
   if(typeof modalBack.showModal==='function'){
     if(!modalBack.open) modalBack.showModal();
   }
@@ -3252,13 +3295,13 @@ function openModal(html,mode=''){
 }
 function closeModal(){
   if(modalCloseHook){ const fn=modalCloseHook; modalCloseHook=null; fn(); }
-  modalBack.classList.remove('open','helpMode','innerScrollMode');
+  modalBack.classList.remove('open','helpMode','innerScrollMode','bindingsMode');
   if(modalBack.open) modalBack.close();
   document.body.classList.remove('modalOpen');
 }
 modalBack.addEventListener('pointerdown',e=>{ if(e.target===modalBack) closeModal(); });
 modalBack.addEventListener('cancel',e=>{ e.preventDefault(); closeModal(); });
-modalBack.addEventListener('close',()=>{ modalBack.classList.remove('open','helpMode','innerScrollMode'); document.body.classList.remove('modalOpen'); });
+modalBack.addEventListener('close',()=>{ modalBack.classList.remove('open','helpMode','innerScrollMode','bindingsMode'); document.body.classList.remove('modalOpen'); });
 
 function openHelpModal(){
   const topics=[
@@ -3279,7 +3322,7 @@ function openHelpModal(){
    ['Global settings','visual','Spectrum & guides','<h3>Spectrum &amp; guides</h3><p>The FFT is drawn behind the 12-TET ruler using the active view’s logarithmic frequency range. Larger FFT sizes give better low-frequency precision but update more slowly.</p><ul><li><b>Freq cursor:</b> a vertical line at every sounding fundamental.</li><li><b>Partials:</b> optional differently coloured lines for the actual sounding partials.</li><li><b>Chord arcs:</b> show/hide interval overlays for active chords.</li><li><b>Chord match tol:</b> average-cents threshold for approximate chord identification before labels are suppressed.</li><li><b>Halo:</b> shows nearby pad frequencies out to a cents radius, separately from exact matches.</li><li><b>Voronoi bias:</b> changes the importance of vertical vs horizontal distance when partitioning pads.</li><li><b>Cents digits:</b> controls display precision; entering c or ¢ works in fields.</li></ul>'],
    ['Global settings','scope','Oscilloscope','<h3>Oscilloscope</h3><p>The scope can trigger on either zero-crossing direction, the first or last note played, or the lowest or highest live chord note. Crossing triggers measure their actual event frequency from the signal; note triggers use that note’s frequency.</p><p>A damped phase lock decimates trigger events to about 30 traces per second while centering a trigger event on the display. Hysteresis rejects chatter around zero, and phosphor decay blends successive captures for an analog-style trail.</p>'],
    ['Global settings','midiout','MIDI output','<h3>MIDI output</h3><p>MIDI pitch is nominally 12-TET, and pitch bend is a <em>channel-wide</em> controller. If two simultaneous notes use different microtonal bends, one shared channel would move both notes. MPE mode therefore allocates a fresh channel to each live note (channels 2–16), so every note can carry its own note number and bend.</p><p><b>Bend range</b> must match the receiving synth’s range. Larger ranges permit wider microtonal and glissando excursions, but reduce bend resolution. If the receiver has only conventional monophonic MIDI, use Monophonic mode and choose the hardware’s listening channel; notes are legato and bend is shared, as a last-resort approximation.</p>'],
-   ['Global settings','midiin','MIDI input & bindings','<h3>MIDI input &amp; bindings</h3><p>Choose an input and an incoming channel (or Omni). In Assign mode, select a pad and play a MIDI key to bind that note exactly like a computer letter. A normal binding follows the target row as it retunes; Shift makes it fixed frequency.</p><p>This supports controller workflows: bind a MIDI note to a muted root pad, reference that pad from another row, then bind a second register of notes to pads on the follower row. The first note silently retunes the follower, while the others perform on it.</p><p>MIDI input bindings and MIDI output targets are independent choices, so the same hardware can be used for input, output, or split roles on different channels.</p>'],
+   ['Global settings','midiin','MIDI input & bindings','<h3>MIDI input &amp; bindings</h3><p>Choose an input and an incoming channel (or Omni). In Assign mode, select a pad and play a MIDI key to bind that channel+note pair exactly like a computer letter. A normal binding follows the target row as it retunes; Shift makes it fixed frequency.</p><p>Legacy note-only MIDI bindings remain Omni fallbacks, while channel-specific bindings (for example C4 on ch 1 vs ch 2) can target different pads. Velocity scales note amplitude and MIDI-out velocity when the trigger is played; it does not change assignment.</p><p>This supports controller workflows: bind a MIDI note to a muted root pad, reference that pad from another row, then bind a second register of notes to pads on the follower row. The first note silently retunes the follower, while the others perform on it.</p><p>MIDI input bindings and MIDI output targets are independent choices, so the same hardware can be used for input, output, or split roles on different channels.</p>'],
    ['Global settings','other','Bindings & workspace','<h3>Bindings &amp; workspace</h3><p>The Bindings manager lists keyboard and MIDI bindings. Follow bindings store the target row and multiplier; fixed bindings store an absolute frequency and pin it to the ruler.</p><p>Workspace export/import carries settings, rows, tabs, views, bindings, and synth state. The Voronoi, spectrum, and interface settings are part of the workspace rather than the synthesis engine itself.</p>']
   ];
   const groups=[];
@@ -3788,16 +3831,25 @@ function openBindingsModal(){
   const sortE=([a],[b])=>{
     const am=isMidiBindKey(a), bm=isMidiBindKey(b);
     if(am!==bm) return am?1:-1;
-    if(am) return (+a.slice(1))-(+b.slice(1));
+    if(am){
+      const pa=parseMidiBindKey(a), pb=parseMidiBindKey(b);
+      if(pa.note!==pb.note) return pa.note-pb.note;
+      return pa.channel-pb.channel;
+    }
     return a<b?-1:1;
   };
   const list=[...bindings.entries()].sort(sortE);
   const rowHtml=([k,b])=>{
     const isM=isMidiBindKey(k);
+    const mk=isM?parseMidiBindKey(k):null;
     const keyCtl=isM
-      ? `<input type="number" class="bkMidi" min="0" max="127" value="${+k.slice(1)}" style="width:58px;flex:none" title="MIDI note number (0–127)">
-         <span style="font-size:.68rem;color:#9ab;font-family:monospace;flex:none">${bindLabel(k)}</span>`
-      : `<input type="text" class="bkKey" value="${k===' '?'␣':k.toUpperCase()}" maxlength="1" style="width:34px;flex:none;text-align:center" title="Bound key">`;
+      ? `<div class="bkTrigger"><select class="bkMidiCh" style="width:88px;flex:none" title="MIDI binding channel">
+           <option value="0"${mk.channel===0?' selected':''}>Omni</option>
+           ${[...Array(16)].map((_,i)=>`<option value="${i+1}"${mk.channel===i+1?' selected':''}>ch ${i+1}</option>`).join('')}
+         </select>
+         <input type="number" class="bkMidi" min="0" max="127" value="${mk.note}" style="width:58px;flex:none" title="MIDI note number (0–127)">
+         <span style="font-size:.68rem;color:#9ab;font-family:monospace">${bindLabel(k)}</span></div>`
+      : `<div class="bkTrigger"><input type="text" class="bkKey" value="${k===' '?'␣':k.toUpperCase()}" maxlength="1" style="width:34px;flex:none;text-align:center" title="Bound key"></div>`;
     return `<div class="frow" data-k="${k.replace(/"/g,'&quot;')}">
       ${keyCtl}
       <select class="bkType" style="flex:none">
@@ -3810,13 +3862,13 @@ function openBindingsModal(){
     </div>`;
   };
   openModal(`<h2>Key bindings</h2>
-  <div class="mhelp" style="margin-left:0">Assign mode: click a pad, press a key OR play a MIDI note = follow row f₀ · Shift held = fixed Hz. Sequence format: row*ratio, row*ratio, =440</div>
+  <div class="mhelp" style="margin-left:0">Assign mode: click a pad, press a key OR play a MIDI note (channel-aware) = follow row f₀ · Shift held = fixed Hz. Legacy note-only MIDI bindings remain Omni fallback. Sequence format: row*ratio, row*ratio, =440</div>
   <div id="bkList">${
     list.length? list.map(rowHtml).join('')
     :'<div class="mhelp" style="margin-left:0">No bindings yet — Assign on the canvas.</div>'
   }</div>
   <div class="mbtns"><button id="bkClear" style="margin-right:auto">Clear all</button>
-  <button id="bkClose">Close</button></div>`);
+  <button id="bkClose">Close</button></div>`,'bindings');
   modalBody.querySelectorAll('.frow[data-k]').forEach(rowEl=>{
     const k=rowEl.dataset.k, b=bindings.get(k); if(!b) return;
     const typeSel=rowEl.querySelector('.bkType'), info=rowEl.querySelector('.bkInfo');
@@ -3851,14 +3903,24 @@ function openBindingsModal(){
       openBindingsModal(); rebuild();
     };
     const minp=rowEl.querySelector('.bkMidi');
-    if(minp) minp.onchange=()=>{
-      const n=Math.max(0,Math.min(127,Math.round(+minp.value||0)));
-      const nk='m'+n;
-      if(nk===k){ openBindingsModal(); return; }
-      if(bindings.has(nk)){ minp.value=k.slice(1); return; }
-      const cur=bindings.get(k); bindings.delete(k); bindings.set(nk,cur);
-      openBindingsModal(); rebuild();
-    };
+    const mch=rowEl.querySelector('.bkMidiCh');
+    if(minp&&mch){
+      const applyMidiRename=()=>{
+        const n=Math.max(0,Math.min(127,Math.round(+minp.value||0)));
+        const ch=Math.max(0,Math.min(16,Math.round(+mch.value||0)));
+        const nk=midiBindKey(n,ch);
+        if(nk===k){ openBindingsModal(); return; }
+        if(bindings.has(nk)){
+          const cur=parseMidiBindKey(k);
+          if(cur){ minp.value=cur.note; mch.value=cur.channel; }
+          return;
+        }
+        const cur=bindings.get(k); bindings.delete(k); bindings.set(nk,cur);
+        openBindingsModal(); rebuild();
+      };
+      minp.onchange=applyMidiRename;
+      mch.onchange=applyMidiRename;
+    }
   });
   document.getElementById('bkClear').onclick=()=>{ bindings.clear(); openBindingsModal(); rebuild(); };
   document.getElementById('bkClose').onclick=closeModal;
@@ -4059,7 +4121,7 @@ function openGlobalModal(){
         <option value="0"${midiIn.channel===0?' selected':''}>Omni (all 16 channels)</option>
         ${[...Array(16)].map((_,i)=>`<option value="${i+1}"${midiIn.channel===i+1?' selected':''}>Channel ${i+1}</option>`).join('')}
       </select></div>
-    <div class="mhelp">MIDI out: notes play OUT on the chosen device (bend to true pitch).<br>MIDI in: note-ons trigger bindings (Assign → click pad → play MIDI key).<br>A muted pad still retunes followers — separate the two Korg roles by channel.</div>
+    <div class="mhelp">MIDI out: notes play OUT on the chosen device (bend to true pitch).<br>MIDI in: note-ons trigger channel+note bindings (Assign → click pad → play MIDI key).<br>MIDI velocity scales the triggered amplitude and MIDI-out velocity; it does not affect assignment.<br>Legacy note-only MIDI bindings are Omni fallbacks.<br>A muted pad still retunes followers — separate the two Korg roles by channel.</div>
   </section>
   <section class="msec"><h3 class="msecT">Interface &amp; workspace</h3>
     <div class="frow"><label>Voronoi bias</label><input type="range" id="mBias" min="0" max="100" step="1" value="${Math.round(settings.vBias*100)}"></div>
