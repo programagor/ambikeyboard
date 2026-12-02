@@ -375,12 +375,12 @@ const PRESET_GROUPS=[
   'Just major (sargam)':'1, , Sa\n9/8, , Re\n5/4, , Ga\n4/3, , Ma\n3/2, , Pa\n5/3, , Dha\n15/8, , Ni'
  }],
  ['Ragas (sargam)',{
-  'Bhairav':'1, , Sa\n16/15, , komal Re\n5/4, , Ga\n4/3, , Ma\n3/2, , Pa\n8/5, , komal Dha\n15/8, , Ni',
-  'Shree':'1, , Sa\n16/15, , komal Re\n5/4, , Ga\n45/32, , tivra Ma\n3/2, , Pa\n8/5, , komal Dha\n15/8, , Ni',
-  'Todi':'1, , Sa\n16/15, , komal Re\n6/5, , komal Ga\n45/32, , tivra Ma\n3/2, , Pa\n8/5, , komal Dha\n15/8, , Ni',
-  'Kafi':'1, , Sa\n9/8, , Re\n6/5, , komal Ga\n4/3, , Ma\n3/2, , Pa\n5/3, , Dha\n9/5, , komal Ni',
-  'Bhairavi':'1, , Sa\n16/15, , komal Re\n6/5, , komal Ga\n4/3, , Ma\n3/2, , Pa\n8/5, , komal Dha\n9/5, , komal Ni',
-  'Khamaj':'1, , Sa\n9/8, , Re\n5/4, , Ga\n4/3, , Ma\n3/2, , Pa\n5/3, , Dha\n9/5, , komal Ni'
+  'Bhairav':'1, , Sa↑, .75\n16/15, , komal Re↑, .75\n5/4, , Ga↑, .75\n4/3, , Ma↑, .75\n3/2, , Pa↑, .75\n8/5, , komal Dha↑, .75\n15/8, , Ni↑, .75\n15/8, , Ni↓, .25\n8/5, , komal Dha↓, .25\n3/2, , Pa↓, .25\n4/3, , Ma↓, .25\n5/4, , Ga↓, .25\n16/15, , komal Re↓, .25\n1, , Sa↓, .25',
+  'Shree':'1, , Sa↑, .75\n16/15, , komal Re↑, .75\n5/4, , Ga↑, .75\n45/32, , tivra Ma↑, .75\n8/5, , komal Dha↑, .75\n15/8, , Ni↑, .75\n15/8, , Ni↓, .25\n8/5, , komal Dha↓, .25\n3/2, , Pa↓, .25\n45/32, , tivra Ma↓, .25\n5/4, , Ga↓, .25\n16/15, , komal Re↓, .25\n1, , Sa↓, .25',
+  'Todi':'1, , Sa↑, .75\n16/15, , komal Re↑, .75\n6/5, , komal Ga↑, .75\n45/32, , tivra Ma↑, .75\n8/5, , komal Dha↑, .75\n15/8, , Ni↑, .75\n15/8, , Ni↓, .25\n8/5, , komal Dha↓, .25\n3/2, , Pa↓, .25\n45/32, , tivra Ma↓, .25\n6/5, , komal Ga↓, .25\n16/15, , komal Re↓, .25\n1, , Sa↓, .25',
+  'Kafi':'1, , Sa↑, .75\n9/8, , Re↑, .75\n6/5, , komal Ga↑, .75\n4/3, , Ma↑, .75\n3/2, , Pa↑, .75\n5/3, , Dha↑, .75\n9/5, , komal Ni↑, .75\n9/5, , komal Ni↓, .25\n5/3, , Dha↓, .25\n3/2, , Pa↓, .25\n4/3, , Ma↓, .25\n6/5, , komal Ga↓, .25\n9/8, , Re↓, .25\n1, , Sa↓, .25',
+  'Bhairavi':'1, , Sa↑, .75\n16/15, , komal Re↑, .75\n6/5, , komal Ga↑, .75\n4/3, , Ma↑, .75\n3/2, , Pa↑, .75\n8/5, , komal Dha↑, .75\n9/5, , komal Ni↑, .75\n9/5, , komal Ni↓, .25\n8/5, , komal Dha↓, .25\n3/2, , Pa↓, .25\n4/3, , Ma↓, .25\n6/5, , komal Ga↓, .25\n16/15, , komal Re↓, .25\n1, , Sa↓, .25',
+  'Khamaj':'1, , Sa↑, .75\n5/4, , Ga↑, .75\n4/3, , Ma↑, .75\n3/2, , Pa↑, .75\n5/3, , Dha↑, .75\n15/8, , shuddha Ni↑, .75\n9/5, , komal Ni↓, .25\n5/3, , Dha↓, .25\n3/2, , Pa↓, .25\n4/3, , Ma↓, .25\n5/4, , Ga↓, .25\n9/8, , Re↓, .25\n1, , Sa↓, .25'
  }],
  ['Shruti',{
   '22 shrutis (JI, named)':'1, , Sa\n256/243, , r1\n16/15, , r2\n10/9, , R1\n9/8, , R2\n32/27, , g1\n6/5, , g2\n5/4, , G1\n81/64, , G2\n4/3, , m1\n27/20, , m2\n45/32, , M1\n729/512, , M2\n3/2, , Pa\n128/81, , d1\n8/5, , d2\n5/3, , D1\n27/16, , D2\n16/9, , n1\n9/5, , n2\n15/8, , N1\n243/128, , N2'
@@ -903,16 +903,21 @@ function parseRatios(txt){
     const line=raw.trim();
     if(!line||line.startsWith('#')) return;
     const f=splitFields(line);
-    if(f.length>3) throw new Error(`line ${ln+1}: too many fields (max: ratio, colour, label)`);
+    if(f.length>4) throw new Error(`line ${ln+1}: too many fields (max: ratio, colour, label, y)`);
     const v=tryEvalRatio(f[0]);
     if(v==null) throw new Error(`line ${ln+1}: bad ratio "${f[0]}"`);
-    const e={v,s:f[0],color:null,label:null};
+    const e={v,s:f[0],color:null,label:null,y:null};
     if(f.length>=2&&f[1]!==''){
       const c=toHexColor(f[1]);
       if(!c) throw new Error(`line ${ln+1}: field 2 must be a colour (or empty), got "${f[1]}"`);
       e.color=c;
     }
     if(f.length>=3&&f[2]!=='') e.label=f[2];
+    if(f.length>=4&&f[3]!==''){
+      const y=Number(f[3]);
+      if(!Number.isFinite(y)||y<0||y>1) throw new Error(`line ${ln+1}: field 4 must be a number in [0,1], got "${f[3]}"`);
+      e.y=y;
+    }
     out.push(e);
   });
   if(!out.length) throw new Error('no ratios');
@@ -987,7 +992,8 @@ function genRowPoints(v,row){
       if(ro<=0){
         for(const r of R){
           const f=f0*r.v; if(f<lo||f>hi) continue;
-          out.push({f,mult:r.v,label:r.label||r.s,spawn:'*('+r.s+')',tone:r.idx,color:r.color});
+          out.push({f,mult:r.v,label:r.label||r.s,spawn:'*('+r.s+')',tone:r.idx,color:r.color,
+            yOff:r.y==null?null:(r.y*2-1)});
         }
       }else{
         const mn=Math.min(...R.map(r=>r.v)), mx=Math.max(...R.map(r=>r.v));
@@ -995,7 +1001,8 @@ function genRowPoints(v,row){
         if(k1-k0<200) for(let k=k0;k<=k1;k++){ const base=f0*Math.pow(2,ro*k);
           for(const r of R){ const f=base*r.v; if(f<lo||f>hi) continue;
             out.push({f,mult:Math.pow(2,ro*k)*r.v,label:r.label||r.s,
-              spawn:'*('+r.s+')'+(k?'*2^('+(ro*k)+')':''),tone:r.idx,color:r.color}); } }
+              spawn:'*('+r.s+')'+(k?'*2^('+(ro*k)+')':''),tone:r.idx,color:r.color,
+              yOff:r.y==null?null:(r.y*2-1)}); } }
       }
     }
   }
@@ -3359,7 +3366,7 @@ function openHelpModal(){
    ['Row settings','harmonic','Harmonic ladder','<h3>Harmonic ladder</h3><p>The ladder places integer multiples above f₀ and their reciprocal ratios below it: <code>×1, ×2, ×3…</code> and <code>÷2, ÷3…</code>.</p><h4>Fineness 1/n</h4><p>Fineness inserts subdivisions without creating an expanding hole around the root. For 1/2, the sequence is <code>×1, ×3/2, ×2, ×5/2…</code>, mirrored as <code>÷3/2, ÷2, ÷5/2…</code>. This is useful for overtone-series studies and for instrument/fingering demonstrations.</p>'],
    ['Row settings','cloud','Harmonic 2D cloud','<h3>Harmonic 2D cloud</h3><p>The cloud lays out a true lattice at <code>f₀·a·2ᵇ</code>. Several points can have the same frequency at different vertical positions, so octave-related points form shaped, partially merged Voronoi regions.</p><ul><li><b>a max</b>: maximum harmonic component, up to 1024 (default 32).</li><li><b>Y curve γ</b>: redistributes vertical spacing; smaller values spread fine divisions, larger values compress them.</li><li><b>Subharmonics</b>: mirrors <code>f₀·2ᵇ/a</code> below the centre. With it off, the overtone arc uses the full lane.</li></ul>'],
    ['Row settings','chromatic','Chromatic','<h3>Chromatic equal divisions</h3><p>The row generates <code>f₀·2^(k/steps)</code>. Tone zero is f₀; surrounding pads are labelled by positive and negative step offsets.</p><p>Steps/octave ranges from 2 to 31. Use 12 for 12-TET, or 19/22 and similar divisions to study nonstandard equal temperaments. A chromatic row with a 12-step piano light/dark pattern makes a conventional keyboard reference.</p>'],
-   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label]]</code>. Ratios are unitless multipliers of f₀. Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Enable notes</b> checkboxes are generated from the current explicit list (including presets), so you can quickly disable entries for voicings.</p><p><b>Repeat every (oct)</b> controls octave copying across the visible range, and can be turned off for a single-octave template. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
+   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label [, y]]]</code>. Ratios are unitless multipliers of f₀. Optional <code>y</code> is a normalized vertical position from 0 (lower) to 1 (upper). Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Enable notes</b> checkboxes are generated from the current explicit list (including presets), so you can quickly disable entries for voicings.</p><p><b>Repeat every (oct)</b> controls octave copying across the visible range, and can be turned off for a single-octave template. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
    ['Row settings','appearance','Colour & patterns','<h3>Colour &amp; light/dark patterns</h3><p>Base hue follows the frequency’s position in an octave. <b>Colour mix</b> blends from rainbow toward the row swatch; an explicit pad’s own colour replaces that endpoint when present.</p><p>The light/dark pattern has a selectable length, a strength/opacity control, and up to 64 clickable swatches. Tone index means the harmonic in a ladder/cloud, the step offset in a chromatic row, or the list position in an explicit row. This lets piano patterns, odd-harmonic patterns, and custom repeating layouts share the same mechanism.</p>'],
    ['Row settings','links','Links & repetition','<h3>Links &amp; repetition</h3><p>Rows can reference another row ID or a group in f₀. The result is the referenced row’s/group’s last-played pitch, so muted controller rows can retune an entire instrument.</p><p>Group names are comma-separated memberships. Group references work across tabs. Renaming a row updates expressions and bindings; deleting a row substitutes its f₀ expression where possible. Explicit-ratio rows have a separate octave repeat control, so repeated scale copies need not be typed manually.</p>'],
    ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The custom-partial editor creates additive sine components at arbitrary ratios to f₀. Each partial has gain and an optional decay: ratios can be integer harmonics or irrational numbers for bell/rod-like spectra. Saw, square, triangle, bell, rod, and other presets provide starting points.</p>'],
@@ -3538,7 +3545,7 @@ function openRowModal(r){
     <div class="mhelp" data-t="cloud">2-D lattice: f₀·a·2^b arcs ABOVE centre, f₀·2^b/a BELOW.<br>Lane height = (log₂a / log₂a_max)^γ. Subs OFF → overtone arc spans full lane.</div>
     <div class="frow" data-t="chromatic"><label>Steps / octave</label><input type="number" id="mEt" min="2" max="31" value="${r.etDiv||12}"></div>
     <div class="frow" data-t="explicit"><label>Ratios (unitless)</label><textarea id="mRat" rows="7" spellcheck="false"></textarea></div>
-    <div class="mhelp" data-t="explicit">ONE entry per line: ratio [, colour [, label]] · escapes \\, \\\\ \\n · # comment<br>ratio: unitless ×f₀: 5/4 · 2^(3/12) · 386c (or 386¢) · colour: #hex/CSS name</div>
+    <div class="mhelp" data-t="explicit">ONE entry per line: ratio [, colour [, label [, y]]] · escapes \\, \\\\ \\n · # comment<br>ratio: unitless ×f₀: 5/4 · 2^(3/12) · 386c (or 386¢) · colour: #hex/CSS name · y: 0..1 (lower→upper)</div>
     <div class="frow" data-t="explicit"><label>Preset</label><select id="mPreset"><option value="">— choose —</option>
       ${PRESET_GROUPS.map(([g,items])=>`<optgroup label="${g}">${Object.keys(items).map(k=>`<option>${k}</option>`).join('')}</optgroup>`).join('')}
     </select></div>
@@ -3666,6 +3673,7 @@ function openRowModal(r){
   let explicitBase=null;
   let explicitMask='';
   const ratioLine=e=>{
+    if(e.y!=null) return `${e.s}, ${e.color||''}, ${e.label||''}, ${e.y}`;
     if(e.label&&e.color) return `${e.s}, ${e.color}, ${e.label}`;
     if(e.label) return `${e.s}, , ${e.label}`;
     if(e.color) return `${e.s}, ${e.color}`;
@@ -3685,9 +3693,9 @@ function openRowModal(r){
     try{ parsed=parseRatios($('mRat').value); }
     catch(e){ row.style.display='none'; help.style.display='none'; box.innerHTML=''; return; }
     const changed=!explicitBase||explicitBase.length!==parsed.length||
-      explicitBase.some((x,i)=>x.s!==parsed[i].s||x.color!==parsed[i].color||x.label!==parsed[i].label);
+      explicitBase.some((x,i)=>x.s!==parsed[i].s||x.color!==parsed[i].color||x.label!==parsed[i].label||x.y!==parsed[i].y);
     if(reset||changed){
-      explicitBase=parsed.map(e=>({s:e.s,color:e.color,label:e.label}));
+      explicitBase=parsed.map(e=>({s:e.s,color:e.color,label:e.label,y:e.y}));
       explicitMask='1'.repeat(explicitBase.length);
     }
     if(!explicitBase||!explicitBase.length){ row.style.display='none'; help.style.display='none'; box.innerHTML=''; return; }
@@ -3760,6 +3768,7 @@ function openRowModal(r){
   $('mPreset').onchange=e=>{
     const name=e.target.value;
     if(name){
+      $('mLabel').value=name;
       $('mRat').value=PRESETS[name];
       if(PRESET_REPEAT[name]){
         $('mRepOn').checked=true;
