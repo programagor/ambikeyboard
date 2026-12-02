@@ -106,6 +106,7 @@ body.hideSliders .vhbar{display:none;}
 .frow input[type=color]{width:44px;height:26px;padding:1px;flex:none;}
 .frow output{font-size:.7rem;color:#cde;font-family:monospace;width:32px;flex:none;}
 .frow textarea{font-family:monospace;resize:vertical;}
+.frow .mhelp{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mhelp{font-size:.68rem;color:#6f7f9c;margin:2px 0 2px 113px;font-family:monospace;line-height:1.5;}
 .msec{margin:10px 0 12px;padding:9px 10px;border:1px solid #243043;border-radius:8px;background:#0f151f;}
 .msec:first-child{margin-top:2px;}
@@ -245,7 +246,7 @@ function defaultParts(){ return [1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(
 const synth = { wave:'triangle', a:0.01, d:0.12, s:0.7, r:0.3, vol:0.6, partials:defaultParts() };
 const midi = { access:null, out:null, enabled:false, outId:'', bendRange:48, mono:false, monoCh:1,
   rr:1, chanAssign:new Map(), monoKey:null, monoNote:-1 };
-const midiIn = { enabled:false, inId:'', channel:0, input:null };
+const midiIn = { enabled:false, inId:'', channel:0, input:null, activeNotes:new Set() };
 const DOML = Math.log2(16), DOMH = Math.log2(16384);
 const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
@@ -1174,11 +1175,17 @@ async function midiInEnable(){
   try{ midi.access.onstatechange=()=>{ if(midiIn.enabled) midiWireInput(); }; }catch(e){}
 }
 function midiInDisable(){
+  midiInReleaseHeldNotes();
   for(const inp of midiInputs()){ try{ inp.onmidimessage=null; }catch(e){} }
   midiIn.enabled=false;
 }
+function midiInReleaseHeldNotes(){
+  for(const note of midiIn.activeNotes) releaseBinding('m'+note);
+  midiIn.activeNotes.clear();
+}
 function midiWireInput(){
   if(!midi.access) return;
+  midiInReleaseHeldNotes();
   const ins=midiInputs();
   midiIn.input=ins.find(o=>o.id===midiIn.inId)||ins[0]||null;
   midiIn.inId=midiIn.input?midiIn.input.id:'';
@@ -1194,6 +1201,8 @@ function handleMidiIn(ev){
   else if(type===0x80||(type===0x90&&vel===0)) midiInPlayOff(note);
 }
 function midiInPlayOn(note){
+  if(midiIn.activeNotes.has(note)) return;
+  midiIn.activeNotes.add(note);
   const key='m'+note;
   if(assignMode){
     if(!pendingPad) return;
@@ -1213,7 +1222,10 @@ function midiInPlayOn(note){
   ensureAudio();
   playBinding(key,b);
 }
-function midiInPlayOff(note){ releaseBinding('m'+note); }
+function midiInPlayOff(note){
+  midiIn.activeNotes.delete(note);
+  releaseBinding('m'+note);
+}
 
 /* ================= core rebuild ================= */
 let geomQueued=false;
