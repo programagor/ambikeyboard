@@ -671,11 +671,27 @@ function refreshF0s(){
 /* ============ expression simplifier: collect → (bases × ratio × cents) ============ */
 function toCents(v){ const c=1200*Math.log2(v); const r=Math.round(c);
   return Math.abs(c-r)<1e-6 ? r : null; }
-function niceFrac(v){ for(let q=1;q<=64;q++){ const p=Math.round(v*q);
-  if(p>0&&p<1000&&Math.abs(v-p/q)<1e-9) return [p,q]; } return null; }
+function niceFrac(v){
+  if(!(v>0)||!isFinite(v)) return null;
+  let x=v, p0=0n, p1=1n, q0=1n, q1=0n;
+  for(let i=0;i<32;i++){
+    const a=BigInt(Math.floor(x));
+    const p=a*p1+p0, q=a*q1+q0;
+    if(q>1000000n) break;
+    const pn=Number(p), qn=Number(q);
+    if(pn>0&&pn<1000000&&Math.abs(v-pn/qn)<1e-12) return [pn,qn];
+    const rem=x-Number(a);
+    if(rem<1e-14) break;
+    x=1/rem;
+    p0=p1; p1=p; q0=q1; q1=q;
+  }
+  return null;
+}
 function fmtNum(v){
   if(Number.isInteger(v)) return String(v);
-  return v.toFixed(4).replace(/0+$/,'').replace(/\.$/,'');
+  const fr=niceFrac(v);
+  if(fr) return fr[1]===1?String(fr[0]):fr[0]+'/'+fr[1];
+  return Number(v.toPrecision(12)).toString();
 }
 function pureNum(ast){
   switch(ast.op){
