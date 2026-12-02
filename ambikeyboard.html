@@ -85,7 +85,7 @@ body.hideSliders .vhbar{display:none;}
 #interval .dim{opacity:.62;}
 #readout{flex:none;color:#ffd700;font-family:monospace;}
 #oscScope{position:absolute;right:10px;bottom:10px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:6}
-#modalBack{position:fixed;top:0;left:0;right:0;bottom:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:50;}
+#modalBack{position:fixed;top:0;left:0;right:0;bottom:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10000;}
 #modalBack.open{display:flex;}
 #modalBox{background:var(--panel);border:1px solid #2b3648;border-radius:12px;padding:16px;width:min(560px,94vw);max-height:88vh;overflow:auto;box-shadow:0 12px 44px #000c;}
 #modalBack.innerScrollMode #modalBox{overflow:hidden;display:flex;flex-direction:column;}
@@ -1396,8 +1396,9 @@ function ensureViewDom(v){
    <button class="vhb bOd" title="Octave down">${ic('chevsL',12)}</button>
    <button class="vhb bOu" title="Octave up">${ic('chevsR',12)}</button>
    <button class="vhb bDel" title="Delete this view (rows move up into the previous view)">${ic('x',11)}</button>`;
-  panel.appendChild(cvEl); panel.appendChild(rpin); panel.appendChild(hb);
+  panel.appendChild(cvEl); panel.appendChild(hb);
   document.getElementById('viewStack').appendChild(panel);
+  document.getElementById('viewStack').appendChild(rpin);
   v.panel=panel; v.cv=cvEl; v.ctx=cvEl.getContext('2d');
   v.rulerPin=rpin; v.rulerCv=rcv; v.rulerCtx=rcv.getContext('2d');
   v.hb=hb; v.htrack=hb.querySelector('.htrack');
@@ -1474,7 +1475,7 @@ function computeLayout(){
     v.screenTop=v.top-view.yScroll;
     v.panel.style.top=v.screenTop+'px';
     v.panel.style.height=v.panelH+'px';
-    v.panel.style.zIndex=String(1000-i);
+    v.panel.style.zIndex=String(100-i);
     v.ltops=[]; let cum=v.rh;
     for(const r of v.rows){ v.ltops.push(cum); cum+=r.height; }
     const panelTop=v.screenTop;
@@ -1486,16 +1487,17 @@ function computeLayout(){
         let pinnedTop=0;
         if(i<views.length-1){
           const nextTop=views[i+1].screenTop;
-          if(nextTop>=0){
-            pinnedTop=Math.min(0,nextTop-v.rh);
-          }else{
-            pinnedTop=Math.min(pinnedTop,nextTop-v.rh);
+          if(nextTop<v.rh){
+            pinnedTop=Math.max(-v.rh,Math.min(nextTop-v.rh,0));
           }
         }
-        const sticky=panelTop<0&&(pinnedTop<wrapH)&&(pinnedTop+v.rh>0);
+        v.rulerPin.style.zIndex=String(1000-i);
+        v.rulerPin.style.left='0';
+        v.rulerPin.style.right='0';
+        const sticky=panelTop<0&&panelBottom>0&&(pinnedTop<wrapH)&&(pinnedTop+v.rh>0);
         if(sticky){
           v.rulerPin.style.display='block';
-          v.rulerPin.style.top=(pinnedTop-panelTop)+'px';
+          v.rulerPin.style.top=pinnedTop+'px';
         }else{
           v.rulerPin.style.display='none';
         }
