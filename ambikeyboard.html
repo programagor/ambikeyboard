@@ -323,6 +323,35 @@ function rowFromTemplate(expr){
 function yScaleOf(){ return Math.pow(1000, 1 - 2*settings.vBias); }
 const gcd=(a,b)=>b?gcd(b,a%b):a;
 const clamp01=x=>Math.max(0,Math.min(1,x));
+function gcdBig(a,b){ return b?gcdBig(b,a%b):a; }
+function spawnLabel(base,padLabel){
+  const suffix=padLabel==='1'?'×1':padLabel;
+  const parts=(String(base||'').trim()+' '+String(suffix||'').trim()).trim().split(/\s+/);
+  const factors=[];
+  for(let i=parts.length-1;i>=0;i--){
+    const m=parts[i].match(/^([×÷])?(\d+)(?:\/(\d+))?$/);
+    if(!m||((m[1]==null)&&m[3]==null)) break;
+    const den=BigInt(m[3]||'1');
+    if(den===0n) break;
+    const num=BigInt(m[2]);
+    if(num===0n) break;
+    factors.unshift(m[1]==='÷'
+      ? {n:den,d:num,op:m[1]}
+      : {n:num,d:den,op:m[1]||''});
+  }
+  if(!factors.length) return parts.join(' ');
+  let n=1n, d=1n;
+  for(const f of factors){ n*=f.n; d*=f.d; }
+  if(!n||!d) return parts.join(' ');
+  const g=gcdBig(n,d); n/=g; d/=g;
+  const allMul=factors.every(f=>f.op==='×');
+  const allDiv=factors.every(f=>f.op==='÷');
+  let prefix='';
+  if(allMul) prefix='×';
+  else if(allDiv){ prefix='÷'; [n,d]=[d,n]; }
+  parts.splice(parts.length-factors.length,factors.length,prefix+(d===1n?n.toString():n+'/'+d));
+  return parts.join(' ');
+}
 function applyHdrW(){ document.getElementById('headers').style.width=(settings.hdrW||196)+'px'; }
 
 const PRESET_GROUPS=[
@@ -2976,11 +3005,11 @@ function doSpawn(pt,absolute){
   if(rowSpawn){
     nr=mkRow(Object.assign({},rowTemplateFrom(src),{
       expr,
-      label:(src.label||src.id)+' '+(pt.label==='1'?'×1':pt.label)
+      label:spawnLabel(src.label||src.id,pt.label)
     }));
   }else{
     nr=rowFromTemplate(expr);
-    nr.label=(src.label||src.id)+' '+(pt.label==='1'?'×1':pt.label);
+    nr.label=spawnLabel(src.label||src.id,pt.label);
   }
   const afterRow=findRow(spawnArm.afterId)||src;
   const vv=viewOfRow(afterRow);
