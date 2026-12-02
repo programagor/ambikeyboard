@@ -84,7 +84,7 @@ body.hideSliders .vhbar{display:none;}
 #interval{flex:none;color:var(--accent2);font-family:monospace;max-width:48%;overflow:hidden;text-overflow:ellipsis;}
 #interval .dim{opacity:.62;}
 #readout{flex:none;color:#ffd700;font-family:monospace;}
-#oscScope{position:absolute;right:10px;bottom:10px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:6}
+#oscScope{position:absolute;right:10px;bottom:40px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:2200}
 #modalBack{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;display:none;align-items:center;justify-content:center;color:var(--text);}
 #modalBack::backdrop{background:#000a;}
 #modalBack.open{display:flex;}
@@ -1013,6 +1013,14 @@ function ensureAudio(){
     master=actx.createGain(); master.gain.value=synth.vol*0.9; master.connect(actx.destination); }
   ensureAnalyser();
   if(actx.state==='suspended') actx.resume();
+}
+function setOscilloscopeEnabled(enabled){
+  settings.oscOn=!!enabled;
+  if(settings.oscOn) ensureAudio();
+  document.getElementById('oscBtn').classList.toggle('toggledOn',settings.oscOn);
+  document.getElementById('oscScope').style.display=settings.oscOn?'block':'none';
+  resetOscilloscope();
+  if(settings.oscOn) drawOscilloscope();
 }
 function envOf(row){
   const g={a:synth.a,d:synth.d,s:synth.s,r:synth.r};
@@ -3083,10 +3091,7 @@ document.getElementById('slBtn').onclick=()=>{
   rebuild();
 };
 document.getElementById('oscBtn').onclick=()=>{
-  settings.oscOn=!settings.oscOn;
-  document.getElementById('oscBtn').classList.toggle('toggledOn',settings.oscOn);
-  document.getElementById('oscScope').style.display=settings.oscOn?'block':'none';
-  resetOscilloscope();
+  setOscilloscopeEnabled(!settings.oscOn);
 };
 document.getElementById('helpBtn').onclick=openHelpModal;
 document.getElementById('setBtn').onclick=openGlobalModal;
@@ -4058,10 +4063,7 @@ function openGlobalModal(){
   $('mFft').onchange=e=>{ settings.fftOn=e.target.checked; if(e.target.checked) ensureAnalyser(); drawAll(); };
   $('mFftSz').onchange=e=>{ settings.fftSize=+e.target.value; ensureAnalyser(); };
   $('mOsc').onchange=e=>{
-    settings.oscOn=e.target.checked;
-    document.getElementById('oscBtn').classList.toggle('toggledOn',settings.oscOn);
-    document.getElementById('oscScope').style.display=settings.oscOn?'block':'none';
-    resetOscilloscope();
+    setOscilloscopeEnabled(e.target.checked);
   };
   $('mOscTrig').onchange=e=>{ settings.oscTrigger=e.target.value; resetOscilloscope(); };
   $('mOscTime').onchange=e=>{ settings.oscTimeMode=e.target.value; resetOscilloscope(); };
