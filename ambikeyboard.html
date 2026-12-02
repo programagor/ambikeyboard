@@ -1467,9 +1467,9 @@ function computeLayout(){
     v.screenTop=v.top-view.yScroll;
     v.panel.style.top=v.screenTop+'px';
     v.panel.style.height=v.panelH+'px';
-    v.panel.style.zIndex=String(1000-i);
-    const rulerVisible=v.screenTop<wrapH && v.screenTop+v.panelH>0;
-    const rulerY=Math.max(0,Math.min(wrapH-rulerH,v.screenTop));
+    v.panel.style.zIndex=String(i+1);
+    const rulerVisible=v.screenTop<wrapH && v.screenTop+v.panelH>0 && v.screenTop+rulerH>=0;
+    const rulerY=v.screenTop<0?0:v.screenTop;
     if(v.rv){
       v.rv.style.display=v.rh>0&&rulerVisible?'block':'none';
       v.rv.style.top=rulerY+'px';
@@ -1477,16 +1477,12 @@ function computeLayout(){
     if(v.hb){
       const bottomBoundary=wrapH-HBH;
       const naturalBottom=v.screenTop+v.panelH-HBH;
-      const nextTop=i+1<views.length?views[i+1].top-view.yScroll:Infinity;
-      const pushedBottom=nextTop-HBH;
-      let hbScreen=Math.min(naturalBottom,bottomBoundary,pushedBottom);
-      hbScreen=Math.max(-HBH,Math.min(bottomBoundary,hbScreen));
+      const hbScreen=v.screenTop<=0
+        ? Math.max(0,Math.min(bottomBoundary,naturalBottom))
+        : naturalBottom;
       const hbLocal=hbScreen-v.screenTop;
-      const sliderVisible=!hid&&
-        v.screenTop<v.screenTop+v.panelH &&
-        v.screenTop+v.panelH>0 &&
-        hbScreen>-HBH &&
-        hbScreen<wrapH;
+      const sliderVisible=!hid&&v.screenTop+v.panelH>0&&
+        hbScreen+HBH>0&&hbScreen<wrapH;
       v.hb.style.display=sliderVisible?'flex':'none';
       v.hb.style.top=hbLocal+'px';
       v.hb.style.bottom='auto';
