@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>ISOCTA ScaleLab — Harmonic Keyboard</title>
 <style>
-:root{--bg:#0b0e13;--panel:#12171f;--line:#222b3a;--accent:#ffa028;--accent2:#4fd1e0;--text:#e9e6e0;--dim:#8b95a8;--danger:#ff5d73;--hbh:30px;}
+:root{--bg:#0b0e13;--panel:#12171f;--line:#222b3a;--accent:#ffa028;--accent2:#4fd1e0;--text:#e9e6e0;--dim:#8b95a8;--danger:#ff5d73;--hbh:30px;--rhh:30px;}
 *{margin:0;padding:0;box-sizing:border-box;}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;}
 body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;}
@@ -1483,8 +1483,16 @@ function computeLayout(){
       if(v.rh<=0||panelBottom<=0||panelTop>=wrapH){
         v.rulerPin.style.display='none';
       }else{
-        const pinnedTop=Math.max(panelTop,Math.min(0,panelTop+v.bodyH));
-        const sticky=(pinnedTop!==panelTop)&&(pinnedTop<wrapH)&&(pinnedTop+v.rh>0);
+        let pinnedTop=0;
+        if(i<views.length-1){
+          const nextTop=views[i+1].screenTop;
+          if(nextTop>=0){
+            pinnedTop=Math.min(0,nextTop-v.rh);
+          }else{
+            pinnedTop=Math.min(pinnedTop,nextTop-v.rh);
+          }
+        }
+        const sticky=panelTop<0&&(pinnedTop<wrapH)&&(pinnedTop+v.rh>0);
         if(sticky){
           v.rulerPin.style.display='block';
           v.rulerPin.style.top=(pinnedTop-panelTop)+'px';
