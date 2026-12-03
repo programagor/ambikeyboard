@@ -1904,28 +1904,17 @@ function chooseTextAnchor(polys,ax,ay,avoidRect){
   }
   return best;
 }
-function findTextBoxAnchor(polys,ax,ay,width,height,avoidRect=null){
-  const candidates=[[ax,ay]];
-  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+function findVerticalTextAnchor(polys,x,y,width,height){
+  let y0=1e9,y1=-1e9;
   for(const poly of polys){
     for(const p of poly){
-      if(p.x<x0)x0=p.x;
-      if(p.x>x1)x1=p.x;
       if(p.y<y0)y0=p.y;
       if(p.y>y1)y1=p.y;
     }
   }
-  for(let y=Math.ceil(y0+height/2);y<=y1-height/2;y+=6){
-    for(let x=Math.ceil(x0+width/2);x<=x1-width/2;x+=6){
-      candidates.push([x,y]);
-    }
-  }
   const inPolys=(x,y)=>polys.some(poly=>pointInPoly(poly,x,y));
-  const blocked=(x,y)=>avoidRect&&x>=avoidRect.x0&&x<=avoidRect.x1&&y>=avoidRect.y0&&y<=avoidRect.y1;
-  let best=null,bestScore=Infinity;
-  for(const [x,y] of candidates){
-    if(blocked(x,y)) continue;
-    const left=x-width/2,right=x+width/2,top=y-height/2,bottom=y+height/2;
+  const fits=(cy)=>{
+    const left=x-width/2,right=x+width/2,top=cy-height/2,bottom=cy+height/2;
     let ok=true;
     for(let iy=0;iy<=4&&ok;iy++){
       const yy=top+(bottom-top)*iy/4;
@@ -1934,11 +1923,14 @@ function findTextBoxAnchor(polys,ax,ay,width,height,avoidRect=null){
         if(!inPolys(xx,yy)) ok=false;
       }
     }
-    if(!ok) continue;
-    const score=Math.hypot(x-ax,y-ay);
-    if(score<bestScore){bestScore=score;best={x,y};}
+    return ok;
+  };
+  if(fits(y)) return {x,y};
+  for(let dy=1;dy<=Math.ceil(y1-y0);dy++){
+    if(fits(y-dy)) return {x,y:y-dy};
+    if(fits(y+dy)) return {x,y:y+dy};
   }
-  return best;
+  return null;
 }
 function drawPadChars(v,i){
   const chars=padChar.get(v.pts[i].key); if(!chars||!chars.length) return;
@@ -1979,6 +1971,7 @@ function drawPadLabel(v,polys,p,chars){
   }
   if(Math.abs(A)<180) return;
   const ax=cx/(3*A), ay=cy/(3*A);
+  const px=ax, py=p.y;
   const bw=x1-x0, bh=y1-y0;
   let labelLayout=null;
   ctx.save();
@@ -1991,17 +1984,17 @@ function drawPadLabel(v,polys,p,chars){
     const hzW=ctx.measureText(fmtHz(p.f)).width;
     if(bh>46&&bw>44){
       const boxW=Math.min(bw,Math.max(labelW,nnW,hzW)+8);
-      const anchor=findTextBoxAnchor(polys,ax,ay,boxW,34);
+      const anchor=findVerticalTextAnchor(polys,px,py,boxW,34);
       if(anchor) labelLayout={...anchor,w:boxW,h:34,mode:'three'};
     }
     if(!labelLayout&&bh>34){
       const boxW=Math.min(bw,Math.max(labelW,nnW)+8);
-      const anchor=findTextBoxAnchor(polys,ax,ay,boxW,24);
+      const anchor=findVerticalTextAnchor(polys,px,py,boxW,24);
       if(anchor) labelLayout={...anchor,w:boxW,h:24,mode:'two'};
     }
     if(!labelLayout&&bh>20&&bw>28){
       const boxW=Math.min(bw,labelW+8);
-      const anchor=findTextBoxAnchor(polys,ax,ay,boxW,18);
+      const anchor=findVerticalTextAnchor(polys,px,py,boxW,18);
       if(anchor) labelLayout={...anchor,w:boxW,h:18,mode:'one'};
     }
   }
