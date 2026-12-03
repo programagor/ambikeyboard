@@ -260,7 +260,8 @@ const settings = { A4: 440, grid: true, padLabels: true, vBias: 0.5,
   chordArcsOn: true, oscOn: false, oscTrigger: 'first', oscTimeMode: 'frequency', oscMs: 20, oscPeriods: 8,
   oscHysteresis: 0.02, oscPhosphorDecay: 0.6, oscAutoAmp: true };
 function defaultParts(){ return [1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(3),d:0})); }
-const synth = { wave:'triangle', a:0.01, d:0.12, s:0.7, r:0.3, vol:0.6, partials:defaultParts() };
+const synth = { wave:'triangle', a:0.01, d:0.12, s:0.7, r:0.3, vol:0.6, partials:defaultParts(),
+  nlMode:'off', nlDrive:0, nlMix:0.6, nlBuzz:0.5, nlTone:0.5 };
 const midi = { access:null, out:null, enabled:false, outId:'', bendRange:48, mono:false, monoCh:1,
   rr:1, chanAssign:new Map(), monoKey:null, monoNote:-1 };
 const midiIn = { enabled:false, inId:'', channel:0, input:null, activeNotes:new Map() };
@@ -299,17 +300,19 @@ function mkRow(o){ return Object.assign({
   id: nextRowId(), label:'', expr:'C4', type:'harmonic', groups:'',
   ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
-  mute:false, wave:'', partials:null, adsr:{a:null,d:null,s:null,r:null},
+  mute:false, wave:'', partials:null, adsr:{a:null,d:null,s:null,r:null}, fx:{mode:'',drive:null,mix:null,buzz:null,tone:null},
   height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _err:null
 }, o); }
 function rowTemplateFrom(row){
-  const adsr=row.adsr||{};
+  const adsr=row.adsr||{}, fx=row.fx||{};
   return {
     type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct,
     etDiv:row.etDiv, amax:row.amax, subs:row.subs, yCurve:row.yCurve, hdiv:row.hdiv,
     colMix:row.colMix, color:row.color, usePat:row.usePat, patLen:row.patLen, pat:row.pat, patOp:row.patOp,
     mute:row.mute, wave:row.wave, partials:row.partials?row.partials.map(p=>({...p})):null,
-    adsr:{a:adsr.a??null,d:adsr.d??null,s:adsr.s??null,r:adsr.r??null}, height:row.height
+    adsr:{a:adsr.a??null,d:adsr.d??null,s:adsr.s??null,r:adsr.r??null},
+    fx:{mode:fx.mode||'',drive:fx.drive??null,mix:fx.mix??null,buzz:fx.buzz??null,tone:fx.tone??null},
+    height:row.height
   };
 }
 function ensureSpawnTemplate(){
@@ -521,19 +524,38 @@ function partsClone(p){
   const n=partsNormalize(p);
   return ((n&&n.length)?n:defaultParts()).map(e=>({...e}));
 }
+function fxNormalize(fx){
+  const o=(fx&&typeof fx==='object')?fx:{};
+  const mode=(o.mode==='softclip'||o.mode==='jawari'||o.mode==='off')?o.mode:'';
+  return {
+    mode,
+    drive:isFinite(+o.drive)?clamp01(+o.drive):null,
+    mix:isFinite(+o.mix)?clamp01(+o.mix):null,
+    buzz:isFinite(+o.buzz)?clamp01(+o.buzz):null,
+    tone:isFinite(+o.tone)?clamp01(+o.tone):null
+  };
+}
+function synthFxNormalize(){
+  const mode=(synth.nlMode==='softclip'||synth.nlMode==='jawari')?synth.nlMode:'off';
+  synth.nlMode=mode;
+  synth.nlDrive=clamp01(isFinite(+synth.nlDrive)?+synth.nlDrive:0);
+  synth.nlMix=clamp01(isFinite(+synth.nlMix)?+synth.nlMix:.6);
+  synth.nlBuzz=clamp01(isFinite(+synth.nlBuzz)?+synth.nlBuzz:.5);
+  synth.nlTone=clamp01(isFinite(+synth.nlTone)?+synth.nlTone:.5);
+}
 const INSTRUMENT_PRESETS={
   sitar:{name:'Sitar',culture:'Hindustani',wave:'custom',
-    adsr:{a:.004,d:.32,s:.24,r:.62},partials:PART_PRESETS.sitar},
+    adsr:{a:.004,d:.32,s:.24,r:.62},partials:PART_PRESETS.sitar,fx:{mode:'jawari',drive:.44,mix:.78,buzz:.72,tone:.66}},
   tanpura:{name:'Tanpura',culture:'Hindustani',wave:'custom',
     adsr:{a:.012,d:.42,s:.6,r:1.9},partials:[
       {r:1,g:1,d:2.6},{r:2,g:.56,d:2.1},{r:3,g:.34,d:1.65},{r:4,g:.24,d:1.4},
       {r:5,g:.2,d:1.2},{r:6,g:.14,d:1},{r:7,g:.1,d:.85},{r:8,g:.08,d:.72}
-    ]},
+    ],fx:{mode:'jawari',drive:.3,mix:.58,buzz:.46,tone:.52}},
   oud:{name:'Oud',culture:'Arabic',wave:'custom',
     adsr:{a:.005,d:.28,s:.3,r:.52},partials:[
       {r:1,g:1,d:1.2},{r:2,g:.48,d:.95},{r:3,g:.39,d:.75},{r:4,g:.26,d:.58},
       {r:5,g:.18,d:.45},{r:6,g:.12,d:.36},{r:7,g:.09,d:.29},{r:8,g:.07,d:.24}
-    ]},
+    ],fx:{mode:'softclip',drive:.2,mix:.42,buzz:.5,tone:.44}},
   koto:{name:'Koto',culture:'Japanese',wave:'custom',
     adsr:{a:.003,d:.24,s:.16,r:.34},partials:[
       {r:1,g:1,d:.78},{r:2,g:.52,d:.58},{r:3,g:.43,d:.46},{r:4,g:.31,d:.36},
@@ -548,12 +570,12 @@ const INSTRUMENT_PRESETS={
     adsr:{a:.002,d:.22,s:.08,r:.25},partials:[
       {r:1,g:1,d:.66},{r:3.88,g:.49,d:.43},{r:9.11,g:.21,d:.29},{r:15.9,g:.1,d:.19},
       {r:22.3,g:.06,d:.14},{r:29.2,g:.04,d:.11},{r:36.4,g:.03,d:.09},{r:43.7,g:.02,d:.07}
-    ]},
+    ],fx:{mode:'softclip',drive:.28,mix:.48,buzz:.5,tone:.6}},
   steelpan:{name:'Steelpan',culture:'Caribbean',wave:'custom',
     adsr:{a:.003,d:.34,s:.28,r:1.35},partials:[
       {r:1,g:1,d:1.7},{r:2,g:.7,d:1.45},{r:3,g:.46,d:1.18},{r:4.15,g:.26,d:.96},
       {r:5.36,g:.17,d:.78},{r:6.62,g:.12,d:.63},{r:7.94,g:.09,d:.51},{r:9.3,g:.07,d:.41}
-    ]},
+    ],fx:{mode:'softclip',drive:.16,mix:.3,buzz:.5,tone:.58}},
   ney:{name:'Ney',culture:'Middle Eastern',wave:'custom',
     adsr:{a:.035,d:.24,s:.78,r:.72},partials:[
       {r:1,g:1,d:0},{r:2,g:.23,d:0},{r:3,g:.11,d:0},{r:4,g:.06,d:0},
@@ -565,18 +587,26 @@ function applyInstrumentPresetToSynth(id){
   const p=INSTRUMENT_PRESETS[id];
   if(!p) return false;
   const a=p.adsr||{};
+  const fx=fxNormalize(p.fx);
   synth.wave=p.wave||'custom';
   synth.a=Math.max(.001,+a.a||synth.a);
   synth.d=Math.max(.001,+a.d||synth.d);
   synth.s=clamp01(isFinite(+a.s)?+a.s:synth.s);
   synth.r=Math.max(.01,+a.r||synth.r);
   synth.partials=partsClone(p.partials);
+  synth.nlMode=fx.mode||'off';
+  synth.nlDrive=fx.drive??synth.nlDrive;
+  synth.nlMix=fx.mix??synth.nlMix;
+  synth.nlBuzz=fx.buzz??synth.nlBuzz;
+  synth.nlTone=fx.tone??synth.nlTone;
+  synthFxNormalize();
   return true;
 }
 function applyInstrumentPresetToRow(row,id){
   const p=INSTRUMENT_PRESETS[id];
   if(!p) return false;
   const a=p.adsr||{};
+  const fx=fxNormalize(p.fx);
   row.wave=p.wave||'custom';
   row.partials=(row.wave==='custom')?partsClone(p.partials):null;
   row.adsr={
@@ -584,6 +614,13 @@ function applyInstrumentPresetToRow(row,id){
     d:Math.max(.001,+a.d||.12),
     s:clamp01(isFinite(+a.s)?+a.s:.7),
     r:Math.max(.01,+a.r||.3)
+  };
+  row.fx={
+    mode:fx.mode||'',
+    drive:fx.drive??null,
+    mix:fx.mix??null,
+    buzz:fx.buzz??null,
+    tone:fx.tone??null
   };
   return true;
 }
@@ -1173,6 +1210,50 @@ function envOf(row){
   if(!row||!row.adsr) return g; const o=row.adsr;
   return { a:o.a??g.a, d:o.d??g.d, s:o.s??g.s, r:o.r??g.r };
 }
+function fxOf(row){
+  const g={mode:synth.nlMode,drive:synth.nlDrive,mix:synth.nlMix,buzz:synth.nlBuzz,tone:synth.nlTone};
+  if(!row||!row.fx) return g;
+  const o=fxNormalize(row.fx);
+  return {
+    mode:o.mode===''?g.mode:o.mode,
+    drive:o.drive??g.drive,
+    mix:o.mix??g.mix,
+    buzz:o.buzz??g.buzz,
+    tone:o.tone??g.tone
+  };
+}
+function makeShaperCurve(mode,drive,buzz){
+  const n=2048, c=new Float32Array(n);
+  const d=1+drive*9, bz=.2+buzz*.9;
+  for(let i=0;i<n;i++){
+    const x=(i/(n-1))*2-1;
+    let y=x*d;
+    if(mode==='jawari'){
+      const asym=Math.tanh(y*(1+bz*1.6));
+      const grind=Math.sign(y)*Math.max(0,Math.abs(y)-0.25)*(0.28+bz*0.24);
+      y=asym+grind+Math.sin(y*3.1)*(0.06+bz*0.05);
+    }else{
+      y=y/(1+Math.abs(y)*(0.9+drive*1.8));
+    }
+    c[i]=Math.max(-1,Math.min(1,y));
+  }
+  return c;
+}
+function wireNonlinearPath(inNode,fx){
+  if(!fx||fx.mode==='off'||fx.mix<=0||fx.drive<=0) return null;
+  const dry=actx.createGain(); dry.gain.value=1-fx.mix;
+  const pre=actx.createGain(); pre.gain.value=1+fx.drive*10;
+  const shp=actx.createWaveShaper(); shp.curve=makeShaperCurve(fx.mode,fx.drive,fx.buzz); shp.oversample='4x';
+  const tone=actx.createBiquadFilter();
+  tone.type=(fx.mode==='jawari')?'highshelf':'peaking';
+  tone.frequency.value=700+fx.tone*4200;
+  tone.gain.value=(fx.mode==='jawari'?(2+fx.drive*10):(1+fx.drive*7));
+  if(tone.type==='peaking') tone.Q.value=0.8+fx.tone*2.2;
+  const wet=actx.createGain(); wet.gain.value=fx.mix;
+  inNode.connect(dry); dry.connect(master);
+  inNode.connect(pre); pre.connect(shp); shp.connect(tone); tone.connect(wet); wet.connect(master);
+  return {dry,pre,shp,tone,wet};
+}
 function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
   ensureAudio();
   const ex=voices.get(key);
@@ -1182,13 +1263,15 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
   }
   if(voices.size>=24){ stopVoice(voices.keys().next().value,true); }
   const env=envOf(row);
+  const fx=fxOf(row);
   const wv=(row&&row.wave)||synth.wave;
   const amp=Math.max(0,Math.min(1,+velocity||0));
   const g=actx.createGain(); const t=actx.currentTime, peak=0.25*amp;
   g.gain.setValueAtTime(0,t);
   g.gain.linearRampToValueAtTime(peak,t+env.a);
   g.gain.setTargetAtTime(peak*env.s,t+env.a,env.d/3);
-  g.connect(master);
+  const fxNodes=wireNonlinearPath(g,fx);
+  if(!fxNodes) g.connect(master);
   const oscs=[];
   if(wv==='custom'){
     const parts=(row&&row.wave==='custom'&&row.partials&&row.partials.length)?row.partials:synth.partials;
@@ -1208,7 +1291,7 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
     const o=actx.createOscillator(); o.type=wv; o.frequency.value=f;
     o.connect(g); o.start(); oscs.push(o);
   }
-  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder});
+  voices.set(key,{oscs,g,fxNodes,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder});
   noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
   midiNoteOn(key,f,Math.max(1,Math.min(127,Math.round(+midiVelocity||100))));
 }
@@ -1220,6 +1303,15 @@ function stopVoice(key,silent){
   v.g.gain.setValueAtTime(v.g.gain.value,t);
   v.g.gain.exponentialRampToValueAtTime(0.0008,t+env.r);
   for(const o of v.oscs) o.stop(t+env.r+0.05);
+  if(v.fxNodes){
+    setTimeout(()=>{
+      try{ v.fxNodes.dry.disconnect(); }catch(e){}
+      try{ v.fxNodes.pre.disconnect(); }catch(e){}
+      try{ v.fxNodes.shp.disconnect(); }catch(e){}
+      try{ v.fxNodes.tone.disconnect(); }catch(e){}
+      try{ v.fxNodes.wet.disconnect(); }catch(e){}
+    },Math.max(100,Math.round((env.r+.08)*1000)));
+  }
   voices.delete(key);
   if(!silent){ drawAll(); updateReadout(); }
 }
@@ -3463,8 +3555,8 @@ function openHelpModal(){
    ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label [, y]]]</code>. Ratios are unitless multipliers of f₀. Optional <code>y</code> is a normalized vertical position from 0 (lower) to 1 (upper). Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Enable notes</b> checkboxes are generated from the current explicit list (including presets), so you can quickly disable entries for voicings.</p><p><b>Repeat every (oct)</b> controls octave copying across the visible range, and can be turned off for a single-octave template. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
    ['Row settings','appearance','Colour & patterns','<h3>Colour &amp; light/dark patterns</h3><p>Base hue follows the frequency’s position in an octave. <b>Colour mix</b> blends from rainbow toward the row swatch; an explicit pad’s own colour replaces that endpoint when present.</p><p>The light/dark pattern has a selectable length, a strength/opacity control, and up to 64 clickable swatches. Tone index means the harmonic in a ladder/cloud, the step offset in a chromatic row, or the list position in an explicit row. This lets piano patterns, odd-harmonic patterns, and custom repeating layouts share the same mechanism.</p>'],
    ['Row settings','links','Links & repetition','<h3>Links &amp; repetition</h3><p>Rows can reference another row ID or a group in f₀. The result is the referenced row’s/group’s last-played pitch, so muted controller rows can retune an entire instrument.</p><p>Group names are comma-separated memberships. Group references work across tabs. Renaming a row updates expressions and bindings; deleting a row substitutes its f₀ expression where possible. Explicit-ratio rows have a separate octave repeat control, so repeated scale copies need not be typed manually.</p>'],
-   ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The Instrument selector applies full voice presets (wave + ADSR + partials) such as sitar, tanpura, oud, koto, guqin, balafon, steelpan, and ney. The custom-partial editor remains fully editable, with additive sine components at arbitrary ratios to f₀ and optional per-partial decay.</p>'],
-   ['Global settings','tuning','Tuning & synth','<h3>Tuning &amp; global synth</h3><h4>A4 reference</h4><p>A4 sets the absolute conversion for note names, 12-TET annotations, and frequency labels. Changing it retunes note-name expressions without changing ratio-only arithmetic.</p><h4>Default sound</h4><p>The Instrument selector applies full voice presets (wave + ADSR + partials) for quick timbre switching. Wave, partials, volume, and ADSR then remain editable as the inherited instrument for rows without overrides. Attack/decay/release are seconds/ms controls; sustain is a percentage level. Custom partial ratios and decays are per-component, not forced to integer harmonics.</p>'],
+   ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The Instrument selector applies full voice presets (wave + ADSR + partials) such as sitar, tanpura, oud, koto, guqin, balafon, steelpan, and ney. The custom-partial editor remains fully editable, with additive sine components at arbitrary ratios to f₀ and optional per-partial decay.</p><p>Per-row nonlinearity can override the global model: Off, Soft clip, or Jawari buzz. Drive controls intensity, Mix blends dry/wet, Buzz controls asymmetry/grit for jawari mode, and Tone shifts high-frequency emphasis.</p>'],
+   ['Global settings','tuning','Tuning & synth','<h3>Tuning &amp; global synth</h3><h4>A4 reference</h4><p>A4 sets the absolute conversion for note names, 12-TET annotations, and frequency labels. Changing it retunes note-name expressions without changing ratio-only arithmetic.</p><h4>Default sound</h4><p>The Instrument selector applies full voice presets (wave + ADSR + partials) for quick timbre switching. Wave, partials, volume, and ADSR then remain editable as the inherited instrument for rows without overrides. Attack/decay/release are seconds/ms controls; sustain is a percentage level. Custom partial ratios and decays are per-component, not forced to integer harmonics.</p><p>Global nonlinearity adds post-additive timbre shaping with Off, Soft clip, and Jawari buzz modes, plus Drive/Mix/Buzz/Tone controls.</p>'],
    ['Global settings','visual','Spectrum & guides','<h3>Spectrum &amp; guides</h3><p>The FFT is drawn behind the 12-TET ruler using the active view’s logarithmic frequency range. Larger FFT sizes give better low-frequency precision but update more slowly.</p><ul><li><b>Freq cursor:</b> a vertical line at every sounding fundamental.</li><li><b>Partials:</b> optional differently coloured lines for the actual sounding partials.</li><li><b>Chord arcs:</b> show/hide interval overlays for active chords.</li><li><b>Chord match tol:</b> average-cents threshold for approximate chord identification before labels are suppressed.</li><li><b>Halo:</b> shows nearby pad frequencies out to a cents radius, separately from exact matches.</li><li><b>Voronoi bias:</b> changes the importance of vertical vs horizontal distance when partitioning pads.</li><li><b>Cents digits:</b> controls display precision; entering c or ¢ works in fields.</li></ul>'],
    ['Global settings','scope','Oscilloscope','<h3>Oscilloscope</h3><p>The scope can trigger on either zero-crossing direction, the first or last note played, or the lowest or highest live chord note. Crossing triggers measure their actual event frequency from the signal; note triggers use that note’s frequency.</p><p>A damped phase lock decimates trigger events to about 30 traces per second while centering a trigger event on the display. Hysteresis rejects chatter around zero, and phosphor decay blends successive captures for an analog-style trail.</p>'],
    ['Global settings','midiout','MIDI output','<h3>MIDI output</h3><p>MIDI pitch is nominally 12-TET, and pitch bend is a <em>channel-wide</em> controller. If two simultaneous notes use different microtonal bends, one shared channel would move both notes. MPE mode therefore allocates a fresh channel to each live note (channels 2–16), so every note can carry its own note number and bend.</p><p><b>Bend range</b> must match the receiving synth’s range. Larger ranges permit wider microtonal and glissando excursions, but reduce bend resolution. If the receiver has only conventional monophonic MIDI, use Monophonic mode and choose the hardware’s listening channel; notes are legato and bend is shared, as a last-resort approximation.</p>'],
@@ -3538,7 +3630,11 @@ function openWhatsNewModal(){
   document.getElementById('newsClose').onclick=closeModal;
 }
 
-function adsrOverridesOn(r){ return !!(r.wave||r.adsr.a!=null||r.adsr.d!=null||r.adsr.s!=null||r.adsr.r!=null); }
+function adsrOverridesOn(r){
+  const fx=r&&r.fx||{};
+  return !!(r.wave||r.adsr.a!=null||r.adsr.d!=null||r.adsr.s!=null||r.adsr.r!=null||
+    fx.mode||fx.drive!=null||fx.mix!=null||fx.buzz!=null||fx.tone!=null);
+}
 const WAVE_OPTS=[['sine','Sine'],['triangle','Triangle'],['sawtooth','Sawtooth'],['square','Square'],['custom','Custom partials']];
 
 function partialsHTML(prefix,parts){
@@ -3606,6 +3702,8 @@ function openRowModal(r){
   const mix0=Math.round((r.colMix||0)*100);
   const po0=Math.round((r.patOp==null?0.85:r.patOp)*100);
   const yc0=Math.round((r.yCurve||1)*100);
+  const rf=fxOf(r);
+  const rd0=Math.round(rf.drive*100), rm0=Math.round(rf.mix*100), rb0=Math.round(rf.buzz*100), rt0=Math.round(rf.tone*100);
   let committed=false;
   let rp=r.partials?r.partials.map(p=>({...p})):defaultParts();
   openModal(`<div class="modalShell"><h2>Row settings — ${r.id}</h2>
@@ -3685,6 +3783,15 @@ function openRowModal(r){
         ${partialsHTML('mRP',rp)}
       </div>
       <div class="mhelp" id="mRPh" style="display:${r.wave==='custom'?'block':'none'}">${PART_HELP}</div>
+      <div class="frow"><label>Nonlinearity</label><select id="mNLM">
+        <option value="off"${rf.mode==='off'?' selected':''}>Off</option>
+        <option value="softclip"${rf.mode==='softclip'?' selected':''}>Soft clip</option>
+        <option value="jawari"${rf.mode==='jawari'?' selected':''}>Jawari buzz</option>
+      </select></div>
+      <div class="frow"><label>NL drive</label><input type="range" id="mNLD" min="0" max="100" value="${rd0}"><output id="mNLDv">${rd0}</output></div>
+      <div class="frow"><label>NL mix</label><input type="range" id="mNLMix" min="0" max="100" value="${rm0}"><output id="mNLMixv">${rm0}</output></div>
+      <div class="frow"><label>NL buzz</label><input type="range" id="mNLB" min="0" max="100" value="${rb0}"><output id="mNLBv">${rb0}</output></div>
+      <div class="frow"><label>NL tone</label><input type="range" id="mNLT" min="0" max="100" value="${rt0}"><output id="mNLTv">${rt0}</output></div>
       <div class="frow"><label>ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
         <div class="adsr-group"><input type="range" id="mSA" min="1" max="500" value="${a0}"><output id="mSAv">${a0}</output><label>A ms</label></div>
         <div class="adsr-group"><input type="range" id="mSD" min="1" max="1000" value="${d0}"><output id="mSDv">${d0}</output><label>D ms</label></div>
@@ -3742,7 +3849,8 @@ function openRowModal(r){
         r.wave=$('mWave').value;
         r.partials=(r.wave==='custom')?rp.map(p=>({...p})):null;
         r.adsr={a:+$('mSA').value/1000, d:+$('mSD').value/1000, s:+$('mSS').value/100, r:+$('mSR').value/1000};
-      } else { r.wave=''; r.partials=null; r.adsr={a:null,d:null,s:null,r:null}; }
+        r.fx=fxNormalize({mode:$('mNLM').value,drive:+$('mNLD').value/100,mix:+$('mNLMix').value/100,buzz:+$('mNLB').value/100,tone:+$('mNLT').value/100});
+      } else { r.wave=''; r.partials=null; r.adsr={a:null,d:null,s:null,r:null}; r.fx={mode:'',drive:null,mix:null,buzz:null,tone:null}; }
       rebuild();
     }catch(e){ err.textContent=e.message; }
   };
@@ -3861,6 +3969,11 @@ function openRowModal(r){
     $('mSD').value=Math.round(r.adsr.d*1000); $('mSDv').textContent=$('mSD').value;
     $('mSS').value=Math.round(r.adsr.s*100);  $('mSSv').textContent=$('mSS').value;
     $('mSR').value=Math.round(r.adsr.r*1000); $('mSRv').textContent=$('mSR').value;
+    const fx=fxOf(r);
+    $('mNLM').value=fx.mode; $('mNLD').value=Math.round(fx.drive*100); $('mNLDv').textContent=$('mNLD').value;
+    $('mNLMix').value=Math.round(fx.mix*100); $('mNLMixv').textContent=$('mNLMix').value;
+    $('mNLB').value=Math.round(fx.buzz*100); $('mNLBv').textContent=$('mNLB').value;
+    $('mNLT').value=Math.round(fx.tone*100); $('mNLTv').textContent=$('mNLT').value;
     renderRowPartials();
     applyPreview();
   };
@@ -3871,6 +3984,8 @@ function openRowModal(r){
   };
   wirePartials('mRP',()=>rp,ps=>{rp=ps;},applyPreview);
   ['SA','SD','SS','SR'].forEach(k=>{ $('m'+k).oninput=e=>{ $('m'+k+'v').textContent=e.target.value; applyPreview(); }; });
+  ['NLD','NLMix','NLB','NLT'].forEach(k=>{ $('m'+k).oninput=e=>{ $('m'+k+'v').textContent=e.target.value; applyPreview(); }; });
+  $('mNLM').onchange=applyPreview;
   ['mLabel','mGroups','mExpr','mHdiv','mAmax','mSubs','mRat','mRep','mMute','mCol'].forEach(id=>{
     const el=$(id); if(!el) return;
     const ev=(el.tagName==='TEXTAREA'||el.type==='text'||el.type==='number'||el.type==='color')?'input':'change';
@@ -3951,7 +4066,8 @@ function openRowModal(r){
         r.wave=$('mWave').value;
         r.partials=(r.wave==='custom')?readPartialsUI('mRP'):null;
         r.adsr={a:+$('mSA').value/1000, d:+$('mSD').value/1000, s:+$('mSS').value/100, r:+$('mSR').value/1000};
-      } else { r.wave=''; r.partials=null; r.adsr={a:null,d:null,s:null,r:null}; }
+        r.fx=fxNormalize({mode:$('mNLM').value,drive:+$('mNLD').value/100,mix:+$('mNLMix').value/100,buzz:+$('mNLB').value/100,tone:+$('mNLT').value/100});
+      } else { r.wave=''; r.partials=null; r.adsr={a:null,d:null,s:null,r:null}; r.fx={mode:'',drive:null,mix:null,buzz:null,tone:null}; }
       committed=true;
       closeModal(); rebuild();
     }catch(e){ err.textContent=e.message; }
@@ -4101,7 +4217,7 @@ function importWSSafe(txt){
   const d=JSON.parse(txt);
   if(!d||!Array.isArray(d.rows)) throw new Error('not a workspace JSON');
   const rowObjs=d.rows.map(o=>mkRow(o));
-  rowObjs.forEach(r=>{ r.partials=partsNormalize(r.partials); });
+  rowObjs.forEach(r=>{ r.partials=partsNormalize(r.partials); r.fx=fxNormalize(r.fx); });
   const byId=new Map(rowObjs.map(r=>[r.id,r]));
   let mx=0; for(const r of rowObjs){ const m=r.id.match(/^row(\d+)$/); if(m) mx=Math.max(mx,+m[1]); }
   uid=Math.max(uid,mx+1);
@@ -4159,6 +4275,7 @@ function importWSSafe(txt){
   document.body.classList.toggle('hideSliders',!!settings.slidersHidden);
   if(d.synth) Object.assign(synth,d.synth);
   synth.partials=partsNormalize(synth.partials)||defaultParts();
+  synthFxNormalize();
   if(d.midi){
     midi.bendRange=d.midi.bendRange||48; midi.mono=!!d.midi.mono;
     midi.monoCh=Math.max(1,Math.min(16,Math.round(+d.midi.monoCh||1)));
@@ -4191,7 +4308,7 @@ function exportWS(){
     rows:allRows().map(r=>({id:r.id,label:r.label,expr:r.expr,type:r.type,groups:r.groups,ratiosTxt:r.ratiosTxt,
       repeatOct:r.repeatOct,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
       usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,
-      adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
+      adsr:r.adsr,fx:r.fx,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
     spawnTemplate:spawnTemplate?rowTemplateFrom(spawnTemplate):null
   },null,1);
@@ -4205,7 +4322,10 @@ function biasText(v){
 }
 function openGlobalModal(){
   const sv={a:Math.round(synth.a*1000),d:Math.round(synth.d*1000),s:Math.round(synth.s*100),r:Math.round(synth.r*1000)};
-  const soundOrig={wave:synth.wave,a:synth.a,d:synth.d,s:synth.s,r:synth.r,vol:synth.vol,partials:partsClone(synth.partials)};
+  const soundOrig={wave:synth.wave,a:synth.a,d:synth.d,s:synth.s,r:synth.r,vol:synth.vol,partials:partsClone(synth.partials),
+    nlMode:synth.nlMode,nlDrive:synth.nlDrive,nlMix:synth.nlMix,nlBuzz:synth.nlBuzz,nlTone:synth.nlTone};
+  const sndfx=fxOf(null);
+  const gd0=Math.round(sndfx.drive*100), gm0=Math.round(sndfx.mix*100), gb0=Math.round(sndfx.buzz*100), gt0=Math.round(sndfx.tone*100);
   let committed=false;
   const midiOutDevs=midi.access?midiOutputs():[];
   const midiInDevs=midi.access?midiInputs():[];
@@ -4223,6 +4343,15 @@ function openGlobalModal(){
       ${partialsHTML('mGP',synth.partials)}
     </div>
     <div class="mhelp" id="mGPh" style="display:${synth.wave==='custom'?'block':'none'}">${PART_HELP}</div>
+    <div class="frow"><label>Nonlinearity</label><select id="mGNLM">
+      <option value="off"${sndfx.mode==='off'?' selected':''}>Off</option>
+      <option value="softclip"${sndfx.mode==='softclip'?' selected':''}>Soft clip</option>
+      <option value="jawari"${sndfx.mode==='jawari'?' selected':''}>Jawari buzz</option>
+    </select></div>
+    <div class="frow"><label>NL drive</label><input type="range" id="mGNLD" min="0" max="100" value="${gd0}"><output id="mGNLDv">${gd0}</output></div>
+    <div class="frow"><label>NL mix</label><input type="range" id="mGNLMix" min="0" max="100" value="${gm0}"><output id="mGNLMixv">${gm0}</output></div>
+    <div class="frow"><label>NL buzz</label><input type="range" id="mGNLB" min="0" max="100" value="${gb0}"><output id="mGNLBv">${gb0}</output></div>
+    <div class="frow"><label>NL tone</label><input type="range" id="mGNLT" min="0" max="100" value="${gt0}"><output id="mGNLTv">${gt0}</output></div>
     <div class="frow"><label>Default ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
       <div class="adsr-group"><input type="range" id="mGA" min="1" max="500" value="${sv.a}"><output id="mGAv">${sv.a}</output><label>A ms</label></div>
       <div class="adsr-group"><input type="range" id="mGD" min="1" max="1000" value="${sv.d}"><output id="mGDv">${sv.d}</output><label>D ms</label></div>
@@ -4328,6 +4457,8 @@ function openGlobalModal(){
     synth.wave=soundOrig.wave; synth.a=soundOrig.a; synth.d=soundOrig.d;
     synth.s=soundOrig.s; synth.r=soundOrig.r; synth.vol=soundOrig.vol;
     synth.partials=partsClone(soundOrig.partials);
+    synth.nlMode=soundOrig.nlMode; synth.nlDrive=soundOrig.nlDrive; synth.nlMix=soundOrig.nlMix;
+    synth.nlBuzz=soundOrig.nlBuzz; synth.nlTone=soundOrig.nlTone; synthFxNormalize();
     if(master) master.gain.value=synth.vol*0.9;
     rebuild();
   };
@@ -4340,6 +4471,11 @@ function openGlobalModal(){
     $('mGD').value=Math.round(synth.d*1000); $('mGDv').textContent=$('mGD').value;
     $('mGS').value=Math.round(synth.s*100);  $('mGSv').textContent=$('mGS').value;
     $('mGR').value=Math.round(synth.r*1000); $('mGRv').textContent=$('mGR').value;
+    $('mGNLM').value=synth.nlMode;
+    $('mGNLD').value=Math.round(synth.nlDrive*100); $('mGNLDv').textContent=$('mGNLD').value;
+    $('mGNLMix').value=Math.round(synth.nlMix*100); $('mGNLMixv').textContent=$('mGNLMix').value;
+    $('mGNLB').value=Math.round(synth.nlBuzz*100); $('mGNLBv').textContent=$('mGNLB').value;
+    $('mGNLT').value=Math.round(synth.nlTone*100); $('mGNLTv').textContent=$('mGNLT').value;
     syncGlobalWaveUI();
     renderGlobalPartials();
   };
@@ -4351,6 +4487,9 @@ function openGlobalModal(){
   bind('mGA','a',0.001,'mGAv'); bind('mGD','d',0.001,'mGDv');
   bind('mGS','s',0.01,'mGSv');  bind('mGR','r',0.001,'mGRv');
   bind('mGV','vol',0.01,'mGVv');
+  $('mGNLM').onchange=e=>{ synth.nlMode=e.target.value; };
+  [['mGNLD','nlDrive','mGNLDv'],['mGNLMix','nlMix','mGNLMixv'],['mGNLB','nlBuzz','mGNLBv'],['mGNLT','nlTone','mGNLTv']]
+    .forEach(([id,key,out])=>{ $(id).oninput=e=>{ synth[key]=+e.target.value/100; $(out).textContent=e.target.value; }; });
   $('mFft').onchange=e=>{ settings.fftOn=e.target.checked; if(e.target.checked) ensureAnalyser(); drawAll(); };
   $('mFftSz').onchange=e=>{ settings.fftSize=+e.target.value; ensureAnalyser(); };
   $('mOsc').onchange=e=>{
