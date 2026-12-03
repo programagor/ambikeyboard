@@ -1341,19 +1341,40 @@ function formatIntervalPair(f1,f2){
   const ac=Math.abs(dc);
   const oct=Math.floor(ac/1200);
   const rc=ac-1200*oct;
-  let best=INTERVALS[0], bd=1e9;
-  for(const iv of INTERVALS){
-    let dd=Math.abs(rc-iv.cents); if(dd>600)dd=1200-dd;
-    if(dd<bd){ bd=dd; best=iv; }
+  const pickInterval=(cents)=>{
+    let best=INTERVALS[0], bd=1e9;
+    for(const iv of INTERVALS){
+      let dd=Math.abs(cents-iv.cents); if(dd>600)dd=1200-dd;
+      if(dd<bd){ bd=dd; best=iv; }
+    }
+    let off=cents-best.cents; if(off>600)off-=1200; if(off<-600)off+=1200;
+    return {best,off,exact:Math.abs(off)<=EXACT_C};
+  };
+  let bestHit=pickInterval(rc);
+  let usedOctMinus=false;
+  let dispOct=oct;
+  if(!bestHit.exact&&rc>0){
+    const minusHit=pickInterval(1200-rc);
+    if(minusHit.exact){
+      bestHit=minusHit;
+      usedOctMinus=true;
+      dispOct=oct+1;
+    }
   }
-  let off=rc-best.cents; if(off>600)off-=1200; if(off<-600)off+=1200;
-  const exact=Math.abs(off)<=EXACT_C;
+  const best=bestHit.best;
+  const off=bestHit.off;
+  const exact=bestHit.exact;
   let name=best.name;
-  if(best.ratio==='1/1'&&oct>0) name=oct>1?oct+' octaves':'Octave';
+  if(usedOctMinus){
+    const octName=dispOct>1?dispOct+' octaves':'Octave';
+    name=`${octName} − ${name}`;
+  } else if(best.ratio==='1/1'&&oct>0) name=oct>1?oct+' octaves':'Octave';
   const ratio=Math.max(f1,f2)/Math.min(f1,f2);
   const frac=approxFraction(ratio);
   const ratioS=frac?`${frac.n}/${frac.d}`:'';
-  const centsS=rc.toFixed(d)+'¢'+(oct?`+${oct}oct`:'');
+  const centsS=usedOctMinus
+    ? `${dispOct>1?dispOct+'oct':'1oct'}−${(1200-rc).toFixed(d)}¢`
+    : rc.toFixed(d)+'¢'+(oct?`+${oct}oct`:'');
   const ratioCents = ratioS ? `${ratioS} (${centsS})` : centsS;
   const left=`${escHtml(nearestNoteStr(f1))}→${escHtml(nearestNoteStr(f2))} ${dir}`;
   if(exact){
@@ -2918,7 +2939,16 @@ function touchRow(row,f,suffix){
   try{ row.lastExpr=simplifyText('('+row.expr+')'+suffix); }
   catch(e){ row.lastExpr='('+row.expr+')'+suffix; }
 }
+function togglePadVoiceIfSustained(padKey){
+  if(!sustainOn||!padKey) return false;
+  const hit=[...voices.entries()].filter(([,v])=>v.padKey===padKey).map(([k])=>k);
+  if(!hit.length) return false;
+  for(const k of hit) stopVoice(k,true);
+  drawAll(); updateReadout();
+  return true;
+}
 function pressPad(pt,vkey){
+  if(togglePadVoiceIfSustained(pt.key)){ scheduleGeom(); return; }
   touchRow(pt.row,pt.f,pt.spawn||'');
   if(!pt.row.mute) startVoice(vkey,pt.f,pt.row,pt.key);
   drawAll();
@@ -3357,7 +3387,7 @@ modalBack.addEventListener('close',()=>{ modalBack.classList.remove('open','help
 
 function openHelpModal(){
   const topics=[
-   ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
+   ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive. While sustain is on, retriggering the same pad toggles that sustained voice off.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
    ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Rulers and range bars stay pinned for every visible view, then are pushed away by the next view.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
    ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
