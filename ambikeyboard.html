@@ -1904,6 +1904,42 @@ function chooseTextAnchor(polys,ax,ay,avoidRect){
   }
   return best;
 }
+function findTextBoxAnchor(polys,ax,ay,width,height,avoidRect=null){
+  const candidates=[[ax,ay]];
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const poly of polys){
+    for(const p of poly){
+      if(p.x<x0)x0=p.x;
+      if(p.x>x1)x1=p.x;
+      if(p.y<y0)y0=p.y;
+      if(p.y>y1)y1=p.y;
+    }
+  }
+  for(let y=Math.ceil(y0+height/2);y<=y1-height/2;y+=6){
+    for(let x=Math.ceil(x0+width/2);x<=x1-width/2;x+=6){
+      candidates.push([x,y]);
+    }
+  }
+  const inPolys=(x,y)=>polys.some(poly=>pointInPoly(poly,x,y));
+  const blocked=(x,y)=>avoidRect&&x>=avoidRect.x0&&x<=avoidRect.x1&&y>=avoidRect.y0&&y<=avoidRect.y1;
+  let best=null,bestScore=Infinity;
+  for(const [x,y] of candidates){
+    if(blocked(x,y)) continue;
+    const left=x-width/2,right=x+width/2,top=y-height/2,bottom=y+height/2;
+    let ok=true;
+    for(let iy=0;iy<=4&&ok;iy++){
+      const yy=top+(bottom-top)*iy/4;
+      for(let ix=0;ix<=4&&ok;ix++){
+        const xx=left+(right-left)*ix/4;
+        if(!inPolys(xx,yy)) ok=false;
+      }
+    }
+    if(!ok) continue;
+    const score=Math.hypot(x-ax,y-ay);
+    if(score<bestScore){bestScore=score;best={x,y};}
+  }
+  return best;
+}
 function drawPadChars(v,i){
   const chars=padChar.get(v.pts[i].key); if(!chars||!chars.length) return;
   const poly=v.fills[i]; if(!poly||poly.length<3) return;
@@ -1943,10 +1979,34 @@ function drawPadLabel(v,polys,p,chars){
   }
   if(Math.abs(A)<180) return;
   const ax=cx/(3*A), ay=cy/(3*A);
-  const labelAnchor=chooseTextAnchor(polys,ax,ay,null)||{x:ax,y:ay};
-  const lx=labelAnchor.x, ly=labelAnchor.y;
   const bw=x1-x0, bh=y1-y0;
-  const showLbl=settings.padLabels&&bw>28&&bh>20;
+  let labelLayout=null;
+  ctx.save();
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  if(settings.padLabels&&bw>28&&bh>20){
+    ctx.font='600 11px system-ui';
+    const labelW=ctx.measureText(p.label).width;
+    ctx.font='8.5px system-ui';
+    const nnW=ctx.measureText(p.nn).width;
+    const hzW=ctx.measureText(fmtHz(p.f)).width;
+    if(bh>46&&bw>44){
+      const boxW=Math.min(bw,Math.max(labelW,nnW,hzW)+8);
+      const anchor=findTextBoxAnchor(polys,ax,ay,boxW,34);
+      if(anchor) labelLayout={...anchor,w:boxW,h:34,mode:'three'};
+    }
+    if(!labelLayout&&bh>34){
+      const boxW=Math.min(bw,Math.max(labelW,nnW)+8);
+      const anchor=findTextBoxAnchor(polys,ax,ay,boxW,24);
+      if(anchor) labelLayout={...anchor,w:boxW,h:24,mode:'two'};
+    }
+    if(!labelLayout&&bh>20&&bw>28){
+      const boxW=Math.min(bw,labelW+8);
+      const anchor=findTextBoxAnchor(polys,ax,ay,boxW,18);
+      if(anchor) labelLayout={...anchor,w:boxW,h:18,mode:'one'};
+    }
+  }
+  ctx.restore();
+  const showLbl=!!labelLayout;
   let showChars=false;
   if(chars&&chars.length){
     let dmin=1e9;
@@ -1968,33 +2028,37 @@ function drawPadLabel(v,polys,p,chars){
   ctx.clip();
   ctx.textAlign='center'; ctx.textBaseline='middle';
   if(showLbl){
+    const lx=labelLayout.x, ly=labelLayout.y;
     ctx.fillStyle=dim?'rgba(220,220,230,.45)':'rgba(15,15,28,.82)';
-    if(bh>46&&bw>44){
+    if(labelLayout.mode==='three'){
       ctx.font='600 11px system-ui'; ctx.fillText(p.label,lx,ly-10);
       ctx.font='8.5px system-ui'; ctx.fillStyle=dim?'rgba(220,220,230,.35)':'rgba(15,15,28,.6)';
       ctx.fillText(p.nn,lx,ly);
       ctx.fillStyle=dim?'rgba(220,220,230,.3)':'rgba(15,15,28,.45)';
       ctx.fillText(fmtHz(p.f),lx,ly+9);
-      labelRect={x0:lx-40,x1:lx+40,y0:ly-16,y1:ly+15};
-    } else if(bh>34){
+      labelRect={x0:lx-labelLayout.w/2,x1:lx+labelLayout.w/2,y0:ly-17,y1:ly+17};
+    } else if(labelLayout.mode==='two'){
       ctx.font='600 11px system-ui'; ctx.fillText(p.label,lx,ly-6);
       ctx.font='8.5px system-ui'; ctx.fillStyle=dim?'rgba(220,220,230,.35)':'rgba(15,15,28,.6)';
       ctx.fillText(p.nn,lx,ly+6);
-      labelRect={x0:lx-36,x1:lx+36,y0:ly-12,y1:ly+12};
+      labelRect={x0:lx-labelLayout.w/2,x1:lx+labelLayout.w/2,y0:ly-12,y1:ly+12};
     } else {
       ctx.font='600 11px system-ui'; ctx.fillText(p.label,lx,ly);
-      labelRect={x0:lx-32,x1:lx+32,y0:ly-9,y1:ly+9};
+      labelRect={x0:lx-labelLayout.w/2,x1:lx+labelLayout.w/2,y0:ly-9,y1:ly+9};
     }
   }
   if(showChars){
     ctx.font='bold 9px monospace';
     ctx.fillStyle=dim?'rgba(255,255,255,.55)':'rgba(10,10,20,.85)';
-    let anchor=chooseTextAnchor(polys,ax,ay,labelRect);
-    if(!anchor&&labelRect) anchor=chooseTextAnchor(polys,ax,ay,null);
+    const charOrigin=labelLayout?{x:labelLayout.x,y:labelLayout.y}:{x:ax,y:ay};
+    let anchor=chooseTextAnchor(polys,charOrigin.x,charOrigin.y,labelRect);
+    if(!anchor&&labelRect) anchor=chooseTextAnchor(polys,charOrigin.x,charOrigin.y,null);
     if(anchor) ctx.fillText(chars.join(''),anchor.x,anchor.y);
   }
   ctx.restore();
-  return {ax,ay,labelRect};
+  return labelLayout
+    ?{ax:labelLayout.x,ay:labelLayout.y,labelRect}
+    :{ax,ay,labelRect};
 }
 function drawMergedRunChars(v,run,compositeAnchor,avoidRect){
   const handled=new Set();
@@ -4625,7 +4689,7 @@ function buildDemoTabs(){
     mkRow({id:'lydian',label:'Lydian (just) on G',expr:'C3*3/2',type:'explicit',
       ratiosTxt:PRESETS['Lydian (just)'],height:70}),
     mkRow({id:'bhairav',label:'Raga Bhairav (JI)',expr:'C3',type:'explicit',
-      ratiosTxt:PRESETS['Bhairav'],height:84}),
+      ratiosTxt:PRESETS['Bhairav'],height:70}),
     mkRow({id:'shree',label:'Raga Shree (JI)',expr:'C3',type:'explicit',
       ratiosTxt:PRESETS['Shree'],height:70}),
     mkRow({id:'shruti22',label:'22 shrutis (JI)',expr:'C3',type:'explicit',
