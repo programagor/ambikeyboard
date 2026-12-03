@@ -1904,7 +1904,7 @@ function chooseTextAnchor(polys,ax,ay,avoidRect){
   }
   return best;
 }
-function findVerticalTextAnchor(polys,x,y,width,height){
+function findVerticalTextAnchor(polys,x,y,width,height,prefersDown=false){
   let y0=1e9,y1=-1e9;
   for(const poly of polys){
     for(const p of poly){
@@ -1927,6 +1927,11 @@ function findVerticalTextAnchor(polys,x,y,width,height){
   };
   if(fits(y)) return {x,y};
   for(let dy=1;dy<=Math.ceil(y1-y0);dy++){
+    if(prefersDown){
+      if(fits(y+dy)) return {x,y:y+dy};
+      if(fits(y-dy)) return {x,y:y-dy};
+      continue;
+    }
     if(fits(y-dy)) return {x,y:y-dy};
     if(fits(y+dy)) return {x,y:y+dy};
   }
@@ -1971,7 +1976,7 @@ function drawPadLabel(v,polys,p,chars){
   }
   if(Math.abs(A)<180) return;
   const ax=cx/(3*A), ay=cy/(3*A);
-  const px=ax, py=p.y;
+  const px=p.x, py=p.y;
   const bw=x1-x0, bh=y1-y0;
   let labelLayout=null;
   ctx.save();
@@ -1979,22 +1984,23 @@ function drawPadLabel(v,polys,p,chars){
   if(settings.padLabels&&bw>28&&bh>20){
     ctx.font='600 11px system-ui';
     const labelW=ctx.measureText(p.label).width;
+    const prefersDown=/↓$/.test(p.label);
     ctx.font='8.5px system-ui';
     const nnW=ctx.measureText(p.nn).width;
     const hzW=ctx.measureText(fmtHz(p.f)).width;
     if(bh>46&&bw>44){
       const boxW=Math.min(bw,Math.max(labelW,nnW,hzW)+8);
-      const anchor=findVerticalTextAnchor(polys,px,py,boxW,34);
+      const anchor=findVerticalTextAnchor(polys,px,py,boxW,34,prefersDown);
       if(anchor) labelLayout={...anchor,w:boxW,h:34,mode:'three'};
     }
     if(!labelLayout&&bh>34){
       const boxW=Math.min(bw,Math.max(labelW,nnW)+8);
-      const anchor=findVerticalTextAnchor(polys,px,py,boxW,24);
+      const anchor=findVerticalTextAnchor(polys,px,py,boxW,24,prefersDown);
       if(anchor) labelLayout={...anchor,w:boxW,h:24,mode:'two'};
     }
     if(!labelLayout&&bh>20&&bw>28){
       const boxW=Math.min(bw,labelW+8);
-      const anchor=findVerticalTextAnchor(polys,px,py,boxW,18);
+      const anchor=findVerticalTextAnchor(polys,px,py,boxW,18,prefersDown);
       if(anchor) labelLayout={...anchor,w:boxW,h:18,mode:'one'};
     }
   }
