@@ -1351,30 +1351,21 @@ function formatIntervalPair(f1,f2){
     return {best,off,exact:Math.abs(off)<=EXACT_C};
   };
   let bestHit=pickInterval(rc);
-  let usedOctMinus=false;
-  let dispOct=oct;
   if(!bestHit.exact&&rc>0){
     const minusHit=pickInterval(1200-rc);
     if(minusHit.exact){
       bestHit=minusHit;
-      usedOctMinus=true;
-      dispOct=oct+1;
     }
   }
   const best=bestHit.best;
   const off=bestHit.off;
   const exact=bestHit.exact;
   let name=best.name;
-  if(usedOctMinus){
-    const octName=dispOct>1?dispOct+' octaves':'Octave';
-    name=`${octName} − ${name}`;
-  } else if(best.ratio==='1/1'&&oct>0) name=oct>1?oct+' octaves':'Octave';
+  if(best.ratio==='1/1'&&oct>0) name=oct>1?oct+' octaves':'Octave';
   const ratio=Math.max(f1,f2)/Math.min(f1,f2);
   const frac=approxFraction(ratio);
   const ratioS=frac?`${frac.n}/${frac.d}`:'';
-  const centsS=usedOctMinus
-    ? `${dispOct>1?dispOct+'oct':'1oct'}−${(1200-rc).toFixed(d)}¢`
-    : rc.toFixed(d)+'¢'+(oct?`+${oct}oct`:'');
+  const centsS=rc.toFixed(d)+'¢'+(oct?`+${oct}oct`:'');
   const ratioCents = ratioS ? `${ratioS} (${centsS})` : centsS;
   const left=`${escHtml(nearestNoteStr(f1))}→${escHtml(nearestNoteStr(f2))} ${dir}`;
   if(exact){
