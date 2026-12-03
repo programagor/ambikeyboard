@@ -1943,6 +1943,8 @@ function drawPadLabel(v,polys,p,chars){
   }
   if(Math.abs(A)<180) return;
   const ax=cx/(3*A), ay=cy/(3*A);
+  const labelAnchor=chooseTextAnchor(polys,ax,ay,null)||{x:ax,y:ay};
+  const lx=labelAnchor.x, ly=labelAnchor.y;
   const bw=x1-x0, bh=y1-y0;
   const showLbl=settings.padLabels&&bw>28&&bh>20;
   let showChars=false;
@@ -1968,20 +1970,20 @@ function drawPadLabel(v,polys,p,chars){
   if(showLbl){
     ctx.fillStyle=dim?'rgba(220,220,230,.45)':'rgba(15,15,28,.82)';
     if(bh>46&&bw>44){
-      ctx.font='600 11px system-ui'; ctx.fillText(p.label,ax,ay-10);
+      ctx.font='600 11px system-ui'; ctx.fillText(p.label,lx,ly-10);
       ctx.font='8.5px system-ui'; ctx.fillStyle=dim?'rgba(220,220,230,.35)':'rgba(15,15,28,.6)';
-      ctx.fillText(p.nn,ax,ay);
+      ctx.fillText(p.nn,lx,ly);
       ctx.fillStyle=dim?'rgba(220,220,230,.3)':'rgba(15,15,28,.45)';
-      ctx.fillText(fmtHz(p.f),ax,ay+9);
-      labelRect={x0:ax-40,x1:ax+40,y0:ay-16,y1:ay+15};
+      ctx.fillText(fmtHz(p.f),lx,ly+9);
+      labelRect={x0:lx-40,x1:lx+40,y0:ly-16,y1:ly+15};
     } else if(bh>34){
-      ctx.font='600 11px system-ui'; ctx.fillText(p.label,ax,ay-6);
+      ctx.font='600 11px system-ui'; ctx.fillText(p.label,lx,ly-6);
       ctx.font='8.5px system-ui'; ctx.fillStyle=dim?'rgba(220,220,230,.35)':'rgba(15,15,28,.6)';
-      ctx.fillText(p.nn,ax,ay+6);
-      labelRect={x0:ax-36,x1:ax+36,y0:ay-12,y1:ay+12};
+      ctx.fillText(p.nn,lx,ly+6);
+      labelRect={x0:lx-36,x1:lx+36,y0:ly-12,y1:ly+12};
     } else {
-      ctx.font='600 11px system-ui'; ctx.fillText(p.label,ax,ay);
-      labelRect={x0:ax-32,x1:ax+32,y0:ay-9,y1:ay+9};
+      ctx.font='600 11px system-ui'; ctx.fillText(p.label,lx,ly);
+      labelRect={x0:lx-32,x1:lx+32,y0:ly-9,y1:ly+9};
     }
   }
   if(showChars){
