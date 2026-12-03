@@ -500,7 +500,10 @@ const PART_PRESETS={
   rod:[1,2.756,5.404,8.933,13.345,18.638,24.81,31.87]
         .map((r,i)=>({r,g:+Math.max(.1,.9-.11*i).toFixed(2),d:+Math.max(.12,1.4-.18*i).toFixed(2)})),
   marimba:[{r:1,g:1,d:.8},{r:3.92,g:.45,d:.5},{r:9.24,g:.2,d:.3},{r:16.3,g:.08,d:.2},
-           {r:24,g:.04,d:.15},{r:32,g:.02,d:.1},{r:40,g:.01,d:.08},{r:48,g:.01,d:.06}]
+           {r:24,g:.04,d:.15},{r:32,g:.02,d:.1},{r:40,g:.01,d:.08},{r:48,g:.01,d:.06}],
+  sitar:[{r:1,g:1,d:1.7},{r:2.01,g:.62,d:1.25},{r:3.02,g:.48,d:1.0},{r:4.03,g:.37,d:.82},
+         {r:5.06,g:.3,d:.68},{r:6.08,g:.24,d:.56},{r:7.11,g:.18,d:.46},{r:8.14,g:.14,d:.38},
+         {r:9.18,g:.1,d:.31},{r:10.22,g:.08,d:.25}]
 };
 function partsNormalize(p){
   if(!Array.isArray(p)) return null;
@@ -513,6 +516,76 @@ function partsNormalize(p){
     }
     return {r:i+1,g:0,d:0};
   }).filter(p=>p.r>0);
+}
+function partsClone(p){
+  const n=partsNormalize(p);
+  return ((n&&n.length)?n:defaultParts()).map(e=>({...e}));
+}
+const INSTRUMENT_PRESETS={
+  sitar:{name:'Sitar',culture:'Hindustani',wave:'custom',
+    adsr:{a:.004,d:.32,s:.24,r:.62},partials:PART_PRESETS.sitar},
+  tanpura:{name:'Tanpura',culture:'Hindustani',wave:'custom',
+    adsr:{a:.012,d:.42,s:.6,r:1.9},partials:[
+      {r:1,g:1,d:2.6},{r:2,g:.56,d:2.1},{r:3,g:.34,d:1.65},{r:4,g:.24,d:1.4},
+      {r:5,g:.2,d:1.2},{r:6,g:.14,d:1},{r:7,g:.1,d:.85},{r:8,g:.08,d:.72}
+    ]},
+  oud:{name:'Oud',culture:'Arabic',wave:'custom',
+    adsr:{a:.005,d:.28,s:.3,r:.52},partials:[
+      {r:1,g:1,d:1.2},{r:2,g:.48,d:.95},{r:3,g:.39,d:.75},{r:4,g:.26,d:.58},
+      {r:5,g:.18,d:.45},{r:6,g:.12,d:.36},{r:7,g:.09,d:.29},{r:8,g:.07,d:.24}
+    ]},
+  koto:{name:'Koto',culture:'Japanese',wave:'custom',
+    adsr:{a:.003,d:.24,s:.16,r:.34},partials:[
+      {r:1,g:1,d:.78},{r:2,g:.52,d:.58},{r:3,g:.43,d:.46},{r:4,g:.31,d:.36},
+      {r:5,g:.24,d:.3},{r:6,g:.17,d:.24},{r:7,g:.12,d:.19},{r:8,g:.09,d:.15}
+    ]},
+  guqin:{name:'Guqin',culture:'Chinese',wave:'custom',
+    adsr:{a:.01,d:.38,s:.5,r:1.05},partials:[
+      {r:1,g:1,d:1.7},{r:2,g:.41,d:1.25},{r:3,g:.3,d:.95},{r:4,g:.21,d:.74},
+      {r:5,g:.16,d:.58},{r:6,g:.12,d:.46},{r:7,g:.09,d:.36},{r:8,g:.07,d:.29}
+    ]},
+  balafon:{name:'Balafon',culture:'West African',wave:'custom',
+    adsr:{a:.002,d:.22,s:.08,r:.25},partials:[
+      {r:1,g:1,d:.66},{r:3.88,g:.49,d:.43},{r:9.11,g:.21,d:.29},{r:15.9,g:.1,d:.19},
+      {r:22.3,g:.06,d:.14},{r:29.2,g:.04,d:.11},{r:36.4,g:.03,d:.09},{r:43.7,g:.02,d:.07}
+    ]},
+  steelpan:{name:'Steelpan',culture:'Caribbean',wave:'custom',
+    adsr:{a:.003,d:.34,s:.28,r:1.35},partials:[
+      {r:1,g:1,d:1.7},{r:2,g:.7,d:1.45},{r:3,g:.46,d:1.18},{r:4.15,g:.26,d:.96},
+      {r:5.36,g:.17,d:.78},{r:6.62,g:.12,d:.63},{r:7.94,g:.09,d:.51},{r:9.3,g:.07,d:.41}
+    ]},
+  ney:{name:'Ney',culture:'Middle Eastern',wave:'custom',
+    adsr:{a:.035,d:.24,s:.78,r:.72},partials:[
+      {r:1,g:1,d:0},{r:2,g:.23,d:0},{r:3,g:.11,d:0},{r:4,g:.06,d:0},
+      {r:5,g:.03,d:0},{r:6,g:.02,d:0},{r:7,g:.015,d:0},{r:8,g:.01,d:0}
+    ]}
+};
+const INSTRUMENT_PRESET_IDS=Object.keys(INSTRUMENT_PRESETS);
+function applyInstrumentPresetToSynth(id){
+  const p=INSTRUMENT_PRESETS[id];
+  if(!p) return false;
+  const a=p.adsr||{};
+  synth.wave=p.wave||'custom';
+  synth.a=Math.max(.001,+a.a||synth.a);
+  synth.d=Math.max(.001,+a.d||synth.d);
+  synth.s=clamp01(isFinite(+a.s)?+a.s:synth.s);
+  synth.r=Math.max(.01,+a.r||synth.r);
+  synth.partials=partsClone(p.partials);
+  return true;
+}
+function applyInstrumentPresetToRow(row,id){
+  const p=INSTRUMENT_PRESETS[id];
+  if(!p) return false;
+  const a=p.adsr||{};
+  row.wave=p.wave||'custom';
+  row.partials=(row.wave==='custom')?partsClone(p.partials):null;
+  row.adsr={
+    a:Math.max(.001,+a.a||.01),
+    d:Math.max(.001,+a.d||.12),
+    s:clamp01(isFinite(+a.s)?+a.s:.7),
+    r:Math.max(.01,+a.r||.3)
+  };
+  return true;
 }
 
 const INTERVALS=(()=>{
@@ -3390,8 +3463,8 @@ function openHelpModal(){
    ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label [, y]]]</code>. Ratios are unitless multipliers of f₀. Optional <code>y</code> is a normalized vertical position from 0 (lower) to 1 (upper). Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Enable notes</b> checkboxes are generated from the current explicit list (including presets), so you can quickly disable entries for voicings.</p><p><b>Repeat every (oct)</b> controls octave copying across the visible range, and can be turned off for a single-octave template. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
    ['Row settings','appearance','Colour & patterns','<h3>Colour &amp; light/dark patterns</h3><p>Base hue follows the frequency’s position in an octave. <b>Colour mix</b> blends from rainbow toward the row swatch; an explicit pad’s own colour replaces that endpoint when present.</p><p>The light/dark pattern has a selectable length, a strength/opacity control, and up to 64 clickable swatches. Tone index means the harmonic in a ladder/cloud, the step offset in a chromatic row, or the list position in an explicit row. This lets piano patterns, odd-harmonic patterns, and custom repeating layouts share the same mechanism.</p>'],
    ['Row settings','links','Links & repetition','<h3>Links &amp; repetition</h3><p>Rows can reference another row ID or a group in f₀. The result is the referenced row’s/group’s last-played pitch, so muted controller rows can retune an entire instrument.</p><p>Group names are comma-separated memberships. Group references work across tabs. Renaming a row updates expressions and bindings; deleting a row substitutes its f₀ expression where possible. Explicit-ratio rows have a separate octave repeat control, so repeated scale copies need not be typed manually.</p>'],
-   ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The custom-partial editor creates additive sine components at arbitrary ratios to f₀. Each partial has gain and an optional decay: ratios can be integer harmonics or irrational numbers for bell/rod-like spectra. Saw, square, triangle, bell, rod, and other presets provide starting points.</p>'],
-   ['Global settings','tuning','Tuning & synth','<h3>Tuning &amp; global synth</h3><h4>A4 reference</h4><p>A4 sets the absolute conversion for note names, 12-TET annotations, and frequency labels. Changing it retunes note-name expressions without changing ratio-only arithmetic.</p><h4>Default sound</h4><p>Wave, partials, volume, and ADSR provide the inherited instrument for rows without overrides. Attack/decay/release are seconds/ms controls; sustain is a percentage level. Custom partial ratios and decays are per-component, not forced to integer harmonics.</p>'],
+   ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The Instrument selector applies full voice presets (wave + ADSR + partials) such as sitar, tanpura, oud, koto, guqin, balafon, steelpan, and ney. The custom-partial editor remains fully editable, with additive sine components at arbitrary ratios to f₀ and optional per-partial decay.</p>'],
+   ['Global settings','tuning','Tuning & synth','<h3>Tuning &amp; global synth</h3><h4>A4 reference</h4><p>A4 sets the absolute conversion for note names, 12-TET annotations, and frequency labels. Changing it retunes note-name expressions without changing ratio-only arithmetic.</p><h4>Default sound</h4><p>The Instrument selector applies full voice presets (wave + ADSR + partials) for quick timbre switching. Wave, partials, volume, and ADSR then remain editable as the inherited instrument for rows without overrides. Attack/decay/release are seconds/ms controls; sustain is a percentage level. Custom partial ratios and decays are per-component, not forced to integer harmonics.</p>'],
    ['Global settings','visual','Spectrum & guides','<h3>Spectrum &amp; guides</h3><p>The FFT is drawn behind the 12-TET ruler using the active view’s logarithmic frequency range. Larger FFT sizes give better low-frequency precision but update more slowly.</p><ul><li><b>Freq cursor:</b> a vertical line at every sounding fundamental.</li><li><b>Partials:</b> optional differently coloured lines for the actual sounding partials.</li><li><b>Chord arcs:</b> show/hide interval overlays for active chords.</li><li><b>Chord match tol:</b> average-cents threshold for approximate chord identification before labels are suppressed.</li><li><b>Halo:</b> shows nearby pad frequencies out to a cents radius, separately from exact matches.</li><li><b>Voronoi bias:</b> changes the importance of vertical vs horizontal distance when partitioning pads.</li><li><b>Cents digits:</b> controls display precision; entering c or ¢ works in fields.</li></ul>'],
    ['Global settings','scope','Oscilloscope','<h3>Oscilloscope</h3><p>The scope can trigger on either zero-crossing direction, the first or last note played, or the lowest or highest live chord note. Crossing triggers measure their actual event frequency from the signal; note triggers use that note’s frequency.</p><p>A damped phase lock decimates trigger events to about 30 traces per second while centering a trigger event on the display. Hysteresis rejects chatter around zero, and phosphor decay blends successive captures for an analog-style trail.</p>'],
    ['Global settings','midiout','MIDI output','<h3>MIDI output</h3><p>MIDI pitch is nominally 12-TET, and pitch bend is a <em>channel-wide</em> controller. If two simultaneous notes use different microtonal bends, one shared channel would move both notes. MPE mode therefore allocates a fresh channel to each live note (channels 2–16), so every note can carry its own note number and bend.</p><p><b>Bend range</b> must match the receiving synth’s range. Larger ranges permit wider microtonal and glissando excursions, but reduce bend resolution. If the receiver has only conventional monophonic MIDI, use Monophonic mode and choose the hardware’s listening channel; notes are legato and bend is shared, as a last-resort approximation.</p>'],
@@ -3602,6 +3675,10 @@ function openRowModal(r){
   <section class="msec"><h3 class="msecT">Row sound override</h3>
     <div class="frow"><label>Custom sound</label><input type="checkbox" id="mSnd"${snd?' checked':''}></div>
     <div id="mSndBox" style="display:${snd?'block':'none'}">
+      <div class="frow"><label>Instrument</label><select id="mInstr">
+        <option value="">— choose —</option>
+        ${INSTRUMENT_PRESET_IDS.map(id=>`<option value="${id}">${INSTRUMENT_PRESETS[id].name} — ${INSTRUMENT_PRESETS[id].culture}</option>`).join('')}
+      </select></div>
       <div class="frow"><label>Wave</label><select id="mWave">
         ${WAVE_OPTS.map(([vv,n])=>`<option value="${vv}"${r.wave===vv?' selected':''}>${n}</option>`).join('')}</select></div>
       <div class="frow" id="mRProw" style="display:${r.wave==='custom'?'flex':'none'}"><label>Partials</label>
@@ -3769,6 +3846,24 @@ function openRowModal(r){
   $('mSnd').onchange=e=>{ $('mSndBox').style.display=e.target.checked?'block':'none'; applyPreview(); };
   $('mWave').onchange=e=>{ $('mRProw').style.display=e.target.value==='custom'?'flex':'none';
     $('mRPh').style.display=e.target.value==='custom'?'block':'none'; applyPreview(); };
+  const renderRowPartials=()=>{
+    $('mRProw').innerHTML='<label>Partials</label>'+partialsHTML('mRP',rp);
+    wirePartials('mRP',()=>rp,ps=>{rp=ps;},applyPreview);
+  };
+  $('mInstr').onchange=e=>{
+    if(!e.target.value) return;
+    if(!applyInstrumentPresetToRow(r,e.target.value)) return;
+    rp=partsClone(r.partials||defaultParts());
+    $('mWave').value=r.wave;
+    $('mRProw').style.display=r.wave==='custom'?'flex':'none';
+    $('mRPh').style.display=r.wave==='custom'?'block':'none';
+    $('mSA').value=Math.round(r.adsr.a*1000); $('mSAv').textContent=$('mSA').value;
+    $('mSD').value=Math.round(r.adsr.d*1000); $('mSDv').textContent=$('mSD').value;
+    $('mSS').value=Math.round(r.adsr.s*100);  $('mSSv').textContent=$('mSS').value;
+    $('mSR').value=Math.round(r.adsr.r*1000); $('mSRv').textContent=$('mSR').value;
+    renderRowPartials();
+    applyPreview();
+  };
   $('mSimplify').onclick=e=>{ e.preventDefault();
     try{ $('mExpr').value=simplifyHardText($('mExpr').value); }
     catch(err){ $('mErr').textContent=err.message; }
@@ -4110,12 +4205,18 @@ function biasText(v){
 }
 function openGlobalModal(){
   const sv={a:Math.round(synth.a*1000),d:Math.round(synth.d*1000),s:Math.round(synth.s*100),r:Math.round(synth.r*1000)};
+  const soundOrig={wave:synth.wave,a:synth.a,d:synth.d,s:synth.s,r:synth.r,vol:synth.vol,partials:partsClone(synth.partials)};
+  let committed=false;
   const midiOutDevs=midi.access?midiOutputs():[];
   const midiInDevs=midi.access?midiInputs():[];
   openModal(`<div class="modalShell"><h2>Global settings</h2>
   <div class="modalScroll">
   <section class="msec"><h3 class="msecT">Tuning &amp; default sound</h3>
     <div class="frow"><label>A4 (tuning ref)</label><input type="number" id="mA4" min="100" max="1000" step="0.01" value="${settings.A4}"><span style="font-size:.8rem;flex:none">Hz</span></div>
+    <div class="frow"><label>Instrument</label><select id="mGInstr">
+      <option value="">— choose —</option>
+      ${INSTRUMENT_PRESET_IDS.map(id=>`<option value="${id}">${INSTRUMENT_PRESETS[id].name} — ${INSTRUMENT_PRESETS[id].culture}</option>`).join('')}
+    </select></div>
     <div class="frow"><label>Default wave</label><select id="mGWave">
       ${WAVE_OPTS.map(([vv,n])=>`<option value="${vv}"${synth.wave===vv?' selected':''}>${n}</option>`).join('')}</select></div>
     <div class="frow" id="mGProw" style="display:${synth.wave==='custom'?'flex':'none'}"><label>Partials</label>
@@ -4129,7 +4230,7 @@ function openGlobalModal(){
       <div class="adsr-group"><input type="range" id="mGR" min="10" max="2000" value="${sv.r}"><output id="mGRv">${sv.r}</output><label>R ms</label></div>
       <div class="adsr-group"><input type="range" id="mGV" min="0" max="100" value="${Math.round(synth.vol*100)}"><output id="mGVv">${Math.round(synth.vol*100)}</output><label>Vol</label></div>
     </div></div>
-    <div class="mhelp">sound settings apply live (no Save needed)</div>
+    <div class="mhelp">sound settings preview live; Save keeps them and Close/Cancel restores the previous sound</div>
   </section>
   <section class="msec"><h3 class="msecT">Spectrum &amp; guides</h3>
     <div class="frow"><label>Spectrum</label><input type="checkbox" id="mFft"${settings.fftOn?' checked':''}>
@@ -4212,11 +4313,36 @@ function openGlobalModal(){
     <div class="aboutBox">ISOCTA · APPLIED ACOUSTICS DIVISION · SCALELAB v${APP_VERSION}<br>© ISOCTA. FOR INTERNAL USE.</div>
   </section>
   </div>
-  <div class="modalFoot"><div class="mbtns"><button id="mCancel">Close</button><button class="accent" id="mSave">Save</button></div></div></div>`,'inner-scroll');
+  <div class="modalFoot"><div class="mbtns"><button id="mCancel">Cancel</button><button class="accent" id="mSave">Save</button></div></div></div>`,'inner-scroll');
   const $=id=>document.getElementById(id);
-  $('mGWave').onchange=e=>{ synth.wave=e.target.value;
+  const syncGlobalWaveUI=()=>{
     $('mGProw').style.display=synth.wave==='custom'?'flex':'none';
-    $('mGPh').style.display=synth.wave==='custom'?'block':'none'; };
+    $('mGPh').style.display=synth.wave==='custom'?'block':'none';
+  };
+  const renderGlobalPartials=()=>{
+    $('mGProw').innerHTML='<label>Partials</label>'+partialsHTML('mGP',synth.partials);
+    wirePartials('mGP',()=>synth.partials,ps=>{synth.partials=ps;});
+  };
+  modalCloseHook=()=>{
+    if(committed) return;
+    synth.wave=soundOrig.wave; synth.a=soundOrig.a; synth.d=soundOrig.d;
+    synth.s=soundOrig.s; synth.r=soundOrig.r; synth.vol=soundOrig.vol;
+    synth.partials=partsClone(soundOrig.partials);
+    if(master) master.gain.value=synth.vol*0.9;
+    rebuild();
+  };
+  $('mGWave').onchange=e=>{ synth.wave=e.target.value; syncGlobalWaveUI(); };
+  $('mGInstr').onchange=e=>{
+    if(!e.target.value) return;
+    if(!applyInstrumentPresetToSynth(e.target.value)) return;
+    $('mGWave').value=synth.wave;
+    $('mGA').value=Math.round(synth.a*1000); $('mGAv').textContent=$('mGA').value;
+    $('mGD').value=Math.round(synth.d*1000); $('mGDv').textContent=$('mGD').value;
+    $('mGS').value=Math.round(synth.s*100);  $('mGSv').textContent=$('mGS').value;
+    $('mGR').value=Math.round(synth.r*1000); $('mGRv').textContent=$('mGR').value;
+    syncGlobalWaveUI();
+    renderGlobalPartials();
+  };
   wirePartials('mGP',()=>synth.partials,ps=>{synth.partials=ps;});
   const bind=(id,key,scale,out)=>{
     $(id).oninput=e=>{ synth[key]=+e.target.value*scale; $(out).textContent=e.target.value;
@@ -4287,7 +4413,7 @@ function openGlobalModal(){
     else $('mWsMsg').textContent='select & copy manually';
   };
   $('mImp').onclick=()=>{
-    try{ importWSSafe($('mWs').value); closeModal(); }
+    try{ importWSSafe($('mWs').value); committed=true; closeModal(); }
     catch(e){ $('mWsMsg').textContent='⚠ '+e.message; }
   };
   $('mCancel').onclick=closeModal;
@@ -4296,6 +4422,7 @@ function openGlobalModal(){
     settings.grid=$('mGrid').checked;
     settings.padLabels=$('mPadLbl').checked;
     for(const r of allRows()) r._astSrc=null;
+    committed=true;
     closeModal(); rebuild();
   };
 }
