@@ -87,8 +87,10 @@ body.hideSliders .vhbar{display:none;}
 #interval{flex:none;color:var(--accent2);font-family:monospace;max-width:48%;overflow:hidden;text-overflow:ellipsis;}
 #interval .dim{opacity:.62;}
 #readout{flex:none;color:#ffd700;font-family:monospace;}
-#seqShelf{display:none;flex:none;height:240px;background:#0f151f;border-top:1px solid var(--line);border-bottom:1px solid var(--line);min-height:140px;}
+#seqShelf{display:none;position:relative;flex:none;height:240px;background:#0f151f;border-top:1px solid var(--line);border-bottom:1px solid var(--line);min-height:140px;}
 body.seqOn #seqShelf{display:flex;flex-direction:column;}
+#seqResize{position:absolute;left:0;right:0;top:-5px;height:10px;cursor:ns-resize;touch-action:none;z-index:8;}
+#seqResize:hover{background:#ffa02833;}
 #seqToolbar{height:34px;display:flex;align-items:center;gap:6px;padding:4px 8px;background:#111a26;border-bottom:1px solid #223044;flex:none;}
 #seqToolbar button{padding:2px 7px;font-size:.74rem;line-height:1.2}
 #seqToolbar button.on{outline:2px solid var(--accent2);}
@@ -97,7 +99,11 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 .seqCtl input[type=number]{width:64px;padding:2px 4px;font-size:.72rem;}
 .seqCtl select{padding:2px 4px;font-size:.72rem;}
 #seqMeta{margin-left:auto;font-size:.7rem;color:#8da2bf;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-#seqCanvas{flex:1;min-height:0;width:100%;display:block;touch-action:none;background:#0b111a;}
+#seqToolBtns{display:inline-flex;gap:2px;padding-right:4px;border-right:1px solid #2b3648;}
+#seqToolBtns button{padding:2px 6px;}
+#seqToolBtns button.on{outline-color:var(--accent);}
+#seqViewport{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:#0b111a;scrollbar-color:#3b4b65 #0b111a;}
+#seqCanvas{width:100%;display:block;touch-action:none;background:#0b111a;}
 #seqRange{height:30px;display:flex;align-items:center;gap:6px;padding:0 8px;background:#101823;border-top:1px solid #223044;}
 #seqRange button{padding:2px 7px;font-size:.8rem;line-height:1}
 #seqScroll{flex:1;min-width:0;}
@@ -235,12 +241,20 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
   <div id="vbar"><div id="vthumb"></div></div>
 </div>
 <div id="seqShelf" aria-label="Sequencer shelf">
+  <div id="seqResize" title="Drag to resize sequencer shelf"></div>
   <div id="seqToolbar">
     <button id="seqPlay" title="Play/stop sequencer">▶ Play</button>
     <button id="seqStop" title="Stop and rewind playhead">■ Stop</button>
     <button id="seqRec" title="Arm/disarm real-time capture">● Rec</button>
+    <div id="seqToolBtns" aria-label="Sequencer tools">
+      <button id="seqToolAuto" class="on" title="Auto tool: click/drag contextually selects, moves, creates, or resizes">Auto</button>
+      <button id="seqToolSelect" title="Box-select notes">Select</button>
+      <button id="seqToolMove" title="Move or resize notes">Move</button>
+      <button id="seqToolPlace" title="Place notes">Place</button>
+      <button id="seqToolDelete" title="Click notes to delete">Delete</button>
+    </div>
     <label class="seqCtl">BPM <input type="number" id="seqBpm" min="20" max="320" step="1"></label>
-    <label class="seqCtl">Bars <input type="number" id="seqBars" min="1" max="128" step="1"></label>
+    <label class="seqCtl">Loop bars <input type="number" id="seqBars" min="1" max="128" step="1"></label>
     <label class="seqCtl">Snap
       <select id="seqSnap">
         <option value="1/4">1/4</option>
@@ -253,7 +267,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
     <button id="seqQuantize" title="Quantize selected notes or all notes">Quantize</button>
     <span id="seqMeta"></span>
   </div>
-  <canvas id="seqCanvas"></canvas>
+  <div id="seqViewport"><canvas id="seqCanvas"></canvas></div>
   <div id="seqRange">
     <button id="seqZoomOut" title="Zoom out timeline">−</button>
     <button id="seqZoomIn" title="Zoom in timeline">＋</button>
@@ -323,6 +337,8 @@ function mkSequencerState(o={}){
     viewMode:'rows',
     snapDiv:['1/4','1/8','1/16','1/32'].includes(o.snapDiv)?o.snapDiv:'1/16',
     quantizeRec:o.quantizeRec!==false,
+    tool:['auto','select','move','place','delete'].includes(o.tool)?o.tool:'auto',
+    shelfHeight:Math.max(140,Math.min(700,+o.shelfHeight||240)),
     playheadBeat:Math.max(0,+o.playheadBeat||0),
     viewStartBeat:Math.max(0,+o.viewStartBeat||0),
     viewSpanBeats:Math.max(1,Math.min(128,+o.viewSpanBeats||16)),
@@ -1175,7 +1191,9 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   const env=envOf(row);
   const wv=(row&&row.wave)||synth.wave;
   const amp=Math.max(0,Math.min(1,+velocity||0));
-  const g=actx.createGain(); const t=actx.currentTime, peak=0.25*amp;
+  const g=actx.createGain();
+  const t=Math.max(actx.currentTime,(meta&&meta.startTime>actx.currentTime)?meta.startTime:actx.currentTime);
+  const peak=0.25*amp;
   g.gain.setValueAtTime(0,t);
   g.gain.linearRampToValueAtTime(peak,t+env.a);
   g.gain.setTargetAtTime(peak*env.s,t+env.a,env.d/3);
@@ -1193,28 +1211,60 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
         og.gain.setValueAtTime(p.g*norm, t+env.a);
         og.gain.setTargetAtTime(0.0002, t+env.a, Math.max(.02,p.d)/3);
       }
-      o.connect(og); og.connect(g); o.start(); oscs.push(o);
+      o.connect(og); og.connect(g); o.start(t); oscs.push(o);
     }
   } else {
     const o=actx.createOscillator(); o.type=wv; o.frequency.value=f;
-    o.connect(g); o.start(); oscs.push(o);
+    o.connect(g); o.start(t); oscs.push(o);
   }
   const source=(meta&&meta.source)||'live';
   voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder,source});
   noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
-  midiNoteOn(key,f,Math.max(1,Math.min(127,Math.round(+midiVelocity||100))));
-  if(source!=='sequencer') seqCaptureStart(key,row,padKey,velocity);
+  const midiValue=Math.max(1,Math.min(127,Math.round(+midiVelocity||100)));
+  const midiDelay=Math.max(0,(t-actx.currentTime)*1000);
+  let midiTimer=0;
+  if(midiDelay>1){
+    midiTimer=setTimeout(()=>midiNoteOn(key,f,midiValue),midiDelay);
+  } else midiNoteOn(key,f,midiValue);
+  if(source!=='sequencer') seqCaptureStart(key,row,padKey,velocity,t);
+  const voice=voices.get(key);
+  if(voice){
+    voice.midiTimer=midiTimer;
+    if(meta&&meta.endTime>t){
+      const end=Math.max(t,meta.endTime);
+      if(typeof g.gain.cancelAndHoldAtTime==='function') g.gain.cancelAndHoldAtTime(end);
+      else g.gain.setValueAtTime(peak*env.s,end);
+      g.gain.exponentialRampToValueAtTime(0.0008,end+env.r);
+      for(const o of oscs) o.stop(end+env.r+0.05);
+      const cleanupDelay=Math.max(0,(end+env.r+.07-actx.currentTime)*1000);
+      const cleanupTimer=setTimeout(()=>{
+        if(voices.get(key)!==voice) return;
+        if(voice.midiTimer) clearTimeout(voice.midiTimer);
+        midiNoteOff(key);
+        voices.delete(key);
+        if(!document.hidden) { drawAll(); updateReadout(); }
+      },cleanupDelay);
+      voice.cleanupTimer=cleanupTimer;
+    }
+  }
 }
-function stopVoice(key,silent){
+function stopVoice(key,silent,stopAt=null){
   const v=voices.get(key); if(!v) return;
-  midiNoteOff(key);
-  const env=envOf(v.row), t=actx.currentTime;
-  v.g.gain.cancelScheduledValues(t);
-  v.g.gain.setValueAtTime(v.g.gain.value,t);
+  if(v.cleanupTimer) clearTimeout(v.cleanupTimer);
+  if(v.midiTimer) clearTimeout(v.midiTimer);
+  const midiDelay=Math.max(0,((stopAt??actx.currentTime)-actx.currentTime)*1000);
+  if(midiDelay>1) setTimeout(()=>midiNoteOff(key),midiDelay);
+  else midiNoteOff(key);
+  const env=envOf(v.row), t=Math.max(actx.currentTime,stopAt??actx.currentTime);
+  if(typeof v.g.gain.cancelAndHoldAtTime==='function') v.g.gain.cancelAndHoldAtTime(t);
+  else {
+    v.g.gain.cancelScheduledValues(t);
+    v.g.gain.setValueAtTime(Math.max(.0008,v.g.gain.value),t);
+  }
   v.g.gain.exponentialRampToValueAtTime(0.0008,t+env.r);
   for(const o of v.oscs) o.stop(t+env.r+0.05);
   voices.delete(key);
-  if(v.source!=='sequencer') seqCaptureStop(key);
+  if(v.source!=='sequencer') seqCaptureStop(key,t);
   if(!silent){ drawAll(); updateReadout(); }
 }
 let shiftSus=false, ledSus=false, sustainOn=false;
@@ -1227,6 +1277,7 @@ function updateSustain(){
 }
 function releaseVoice(key){
   const v=voices.get(key);
+  if(v&&v.source!=='sequencer') seqCaptureStop(key,actx?actx.currentTime:0);
   if(v&&sustainOn){ v.sus=true; drawAll(); updateReadout(); }
   else stopVoice(key);
 }
@@ -3516,11 +3567,14 @@ const seqQuantizeRec=document.getElementById('seqQuantizeRec');
 const seqPlayBtn=document.getElementById('seqPlay');
 const seqStopBtn=document.getElementById('seqStop');
 const seqRecBtn=document.getElementById('seqRec');
+const seqViewport=document.getElementById('seqViewport');
+const seqResize=document.getElementById('seqResize');
+const seqToolButtons=[...document.querySelectorAll('#seqToolBtns button')];
 const seqState={
   playing:false,startCtx:0,startBeat:0,nextBeat:0,scheduler:0,
   timers:new Set(), capture:new Map(), recordArmed:false
 };
-const seqUi={gutter:136,drag:null,lastW:0,lastH:0,lastHit:null};
+const seqUi={gutter:136,drag:null,lastW:0,lastH:0,lastHit:null,rowLayout:[],noteSlots:new Map(),selectBox:null};
 let seqId=1;
 function seqTotalBeats(){ return Math.max(1,sequencer.bars*sequencer.timeSigNum); }
 function seqSnapStep(){
@@ -3611,24 +3665,21 @@ function seqStopPlayback(resetPlayhead=false){
   seqDraw();
 }
 function seqTriggerNote(note,when,startAbsBeat){
-  const now=actx?actx.currentTime:0;
-  const delay=Math.max(0,(when-now)*1000);
-  const gate=Math.max(0.03, (60/sequencer.tempoBpm)*note.durationBeats*0.98);
-  const tk=setTimeout(()=>{
-    if(!seqState.playing) return;
-    const row=findRow(note.rowId);
-    if(!row||!row._f0||row.mute) return;
-    const f=row._f0*note.mult;
-    touchRow(row,f,'*'+fmtNum(note.mult));
-    const vk='sq:'+note.id+':'+Math.round(startAbsBeat*1000);
-    startVoice(vk,f,row,row.id+'|'+note.mult,note.velocity,Math.round(note.velocity*127),{source:'sequencer'});
-    const tkOff=setTimeout(()=>releaseVoice(vk),gate*1000);
-    seqState.timers.add(tkOff);
-  },delay);
-  seqState.timers.add(tk);
+  if(!seqState.playing) return;
+  const row=findRow(note.rowId);
+  if(!row||!row._f0||row.mute) return;
+  const f=row._f0*note.mult;
+  const vk='sq:'+note.id+':'+Math.round(startAbsBeat*1000);
+  touchRow(row,f,'*'+fmtNum(note.mult));
+  startVoice(vk,f,row,row.id+'|'+note.mult,note.velocity,Math.round(note.velocity*127),{
+    source:'sequencer',
+    startTime:when,
+    endTime:when+note.durationBeats*60/sequencer.tempoBpm
+  });
 }
 function seqScheduleWindow(fromAbs,toAbs){
   const total=seqTotalBeats();
+  const queue=[];
   for(const note of sequencer.notes){
     const base=seqClamp(note.startBeat,0,total-SEQ_MIN_DUR_BEATS);
     const n0=Math.floor((fromAbs-base)/total)-1;
@@ -3636,9 +3687,11 @@ function seqScheduleWindow(fromAbs,toAbs){
       const startAbs=base+n*total;
       if(startAbs<fromAbs-1e-9||startAbs>=toAbs-1e-9) continue;
       const when=seqState.startCtx + (startAbs-seqState.startBeat)*60/sequencer.tempoBpm;
-      seqTriggerNote(note,when,startAbs);
+      queue.push({note,when,startAbs});
     }
   }
+  queue.sort((a,b)=>a.when-b.when||a.note.startBeat-b.note.startBeat||a.note.id.localeCompare(b.note.id));
+  for(const item of queue) seqTriggerNote(item.note,item.when,item.startAbs);
 }
 function seqTick(){
   if(!seqState.playing||!actx) return;
@@ -3669,35 +3722,52 @@ function seqTogglePlayback(){
   if(seqState.playing) seqStopPlayback(false);
   else seqStartPlayback();
 }
-function seqCaptureStart(key,row,padKey,velocity=1){
+function seqCaptureStart(key,row,padKey,velocity=1,eventTime=null){
   if(!seqState.recordArmed||!row||!padKey) return;
   const m=String(padKey).match(/^(.+)\|(.+)$/);
   if(!m) return;
   if(!seqState.playing) seqStartPlayback();
+  const eventAt=Math.max(seqState.startCtx,actx.currentTime,eventTime??actx.currentTime);
   const total=seqTotalBeats();
-  let beat=seqPlayheadMod(seqNowBeat());
+  const rawAbsBeat=seqNowBeat(eventAt);
+  let beat=seqPlayheadMod(rawAbsBeat);
   if(sequencer.quantizeRec) beat=seqRoundToSnap(beat);
-  seqState.capture.set(key,{rowId:row.id,mult:Math.max(1e-6,+m[2]||1),startBeat:beat,velocity});
+  if(beat>=total-1e-9) beat=0;
+  const quantizedAbs=sequencer.quantizeRec
+    ? rawAbsBeat+((beat===0&&seqPlayheadMod(rawAbsBeat)>total/2)?total-seqPlayheadMod(rawAbsBeat):beat-seqPlayheadMod(rawAbsBeat))
+    : rawAbsBeat;
+  seqState.capture.set(key,{rowId:row.id,mult:Math.max(1e-6,+m[2]||1),startBeat:beat,startAbsBeat:quantizedAbs,velocity});
   const maxStart=Math.max(0,total-SEQ_MIN_DUR_BEATS);
   if(beat>maxStart) seqState.capture.get(key).startBeat=maxStart;
 }
-function seqCaptureStop(key){
+function seqCaptureStop(key,eventTime=null){
   const st=seqState.capture.get(key);
   if(!st) return;
   seqState.capture.delete(key);
   const total=seqTotalBeats();
-  let end=seqPlayheadMod(seqNowBeat());
-  if(end<st.startBeat) end+=total;
-  let dur=Math.max(SEQ_MIN_DUR_BEATS,end-st.startBeat);
+  const endAbs=seqNowBeat(Math.max(actx.currentTime,eventTime??actx.currentTime));
+  let dur=Math.max(SEQ_MIN_DUR_BEATS,endAbs-st.startAbsBeat);
   if(sequencer.quantizeRec){
     const q=seqSnapStep();
     dur=Math.max(q,Math.round(dur/q)*q);
   }
-  if(st.startBeat+dur>total) dur=total-st.startBeat;
-  const note=seqAddNote({rowId:st.rowId,mult:st.mult,startBeat:st.startBeat,durationBeats:dur,velocity:st.velocity,selected:false});
-  seqNormalizeNote(note);
+  const firstDur=Math.min(dur,total-st.startBeat);
+  seqAddNote({rowId:st.rowId,mult:st.mult,startBeat:st.startBeat,durationBeats:firstDur,velocity:st.velocity,selected:false});
+  const remaining=dur-firstDur;
+  if(remaining>SEQ_MIN_DUR_BEATS){
+    seqAddNote({rowId:st.rowId,mult:st.mult,startBeat:0,durationBeats:Math.min(total,remaining),velocity:st.velocity,selected:false});
+  }
   scheduleAutosave();
   seqDraw();
+}
+function seqDisarmRecording(){
+  if(actx&&seqState.playing){
+    const at=actx.currentTime;
+    for(const key of [...seqState.capture.keys()]) seqCaptureStop(key,at);
+  }
+  seqState.capture.clear();
+  seqState.recordArmed=false;
+  seqSyncControls();
 }
 function seqChordFromNotes(notes){
   const arr=notes.map(n=>{
@@ -3706,10 +3776,39 @@ function seqChordFromNotes(notes){
   }).filter(Boolean).sort((a,b)=>a.v.f-b.v.f);
   return detectChordFromArray(arr);
 }
+function seqComputeRowLayout(){
+  const minLaneH=26, slotH=18;
+  const rows=seqRows();
+  const slots=new Map();
+  let top=0;
+  const out=[];
+  for(const row of rows){
+    const notes=sequencer.notes.filter(n=>n.rowId===row.id).sort((a,b)=>a.startBeat-b.startBeat||a.durationBeats-b.durationBeats||a.id.localeCompare(b.id));
+    const laneEnds=[];
+    for(const note of notes){
+      let slot=laneEnds.findIndex(end=>end<=note.startBeat+1e-9);
+      if(slot<0){ slot=laneEnds.length; laneEnds.push(note.startBeat+note.durationBeats); }
+      else laneEnds[slot]=note.startBeat+note.durationBeats;
+      slots.set(note.id,slot);
+    }
+    const stackCount=Math.max(1,laneEnds.length);
+    const height=Math.max(minLaneH,6+stackCount*slotH);
+    out.push({row,top,height,stackCount,slotH});
+    top+=height;
+  }
+  seqUi.rowLayout=out;
+  seqUi.noteSlots=slots;
+  return Math.max(120,top);
+}
+function seqRowLayoutById(id){
+  return seqUi.rowLayout.find(x=>x.row&&x.row.id===id)||seqUi.rowLayout[0]||null;
+}
 function seqDraw(){
   if(!seqCanvas) return;
   seqEnsureView();
-  const w=seqCanvas.clientWidth||1, h=seqCanvas.clientHeight||1;
+  const contentH=seqComputeRowLayout();
+  if(seqCanvas.style.height!==contentH+'px') seqCanvas.style.height=contentH+'px';
+  const w=seqCanvas.clientWidth||seqViewport.clientWidth||1, h=contentH;
   const dpr=window.devicePixelRatio||1;
   if(seqCanvas.width!==Math.round(w*dpr)||seqCanvas.height!==Math.round(h*dpr)){
     seqCanvas.width=Math.round(w*dpr); seqCanvas.height=Math.round(h*dpr);
@@ -3719,17 +3818,10 @@ function seqDraw(){
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h);
   ctx.fillStyle='#0b111a'; ctx.fillRect(0,0,w,h);
-  const rows=seqRows();
   const total=seqTotalBeats();
   const x0=seqUi.gutter, x1=w-6, laneW=Math.max(1,x1-x0);
-  const lanes=Math.max(1,rows.length);
-  const laneH=h/lanes;
   const b0=sequencer.viewStartBeat, b1=sequencer.viewStartBeat+sequencer.viewSpanBeats;
   const beatToX=b=>x0+(b-b0)/(b1-b0)*laneW;
-  const yForRow=id=>{
-    const idx=Math.max(0,rows.findIndex(r=>r.id===id));
-    return idx*laneH;
-  };
   const snap=seqSnapStep();
   for(let bi=Math.floor(b0/snap); bi<=Math.ceil(b1/snap); bi++){
     const b=bi*snap;
@@ -3739,9 +3831,9 @@ function seqDraw(){
     ctx.lineWidth=major?1.2:1;
     ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
   }
-  for(let i=0;i<lanes;i++){
-    const y=i*laneH;
-    const row=rows[i];
+  for(let i=0;i<seqUi.rowLayout.length;i++){
+    const layout=seqUi.rowLayout[i];
+    const y=layout.top, laneH=layout.height, row=layout.row;
     ctx.fillStyle=i%2?'rgba(20,29,42,.35)':'rgba(17,25,36,.48)';
     ctx.fillRect(0,y,x0,laneH);
     if(row){
@@ -3757,40 +3849,51 @@ function seqDraw(){
   }
   seqUi.lastHit=[];
   for(const n of sequencer.notes){
-    const y=yForRow(n.rowId)+2;
-    const hh=Math.max(8,laneH-4);
+    const layout=seqRowLayoutById(n.rowId);
+    if(!layout) continue;
+    const slot=seqUi.noteSlots.get(n.id)||0;
+    const y=layout.top+3+slot*layout.slotH;
+    const hh=Math.max(8,layout.slotH-3);
     const x=beatToX(n.startBeat);
     const xEnd=beatToX(n.startBeat+n.durationBeats);
     if(xEnd<x0||x>x1) continue;
     const f=seqNoteFreq(n)||440;
     const hue=((Math.log2(f)%1+1)%1)*360;
+    const nx=Math.max(x0,Math.min(x1,x));
+    const nxEnd=Math.max(nx+3,Math.min(x1,xEnd));
     ctx.fillStyle=`hsl(${hue.toFixed(1)} 65% 58% / 0.88)`;
-    ctx.fillRect(Math.max(x0,x),y,Math.max(3,xEnd-x),hh);
+    ctx.fillRect(nx,y,nxEnd-nx,hh);
     ctx.strokeStyle=n.selected?'#ffe39e':'rgba(10,16,24,.75)';
     ctx.lineWidth=n.selected?2:1;
-    ctx.strokeRect(Math.max(x0,x)+.5,y+.5,Math.max(2,xEnd-x)-1,hh-1);
-    seqUi.lastHit.push({n,x:Math.max(x0,x),xEnd:Math.max(x0+3,xEnd),y,yEnd:y+hh});
+    ctx.strokeRect(nx+.5,y+.5,Math.max(2,nxEnd-nx)-1,hh-1);
+    seqUi.lastHit.push({n,x:nx,xEnd:nxEnd,y,yEnd:y+hh});
   }
   const chordTags=[];
-  for(const n of sequencer.notes){
-    const b=n.startBeat;
-    if(b<b0||b>b1) continue;
+  const chordProbeBeats=new Set([b0]);
+  for(const n of sequencer.notes) if(n.startBeat>=b0&&n.startBeat<=b1) chordProbeBeats.add(n.startBeat);
+  for(const b of [...chordProbeBeats].sort((a,b)=>a-b)){
     const active=sequencer.notes.filter(o=>o.startBeat<=b+1e-6&&(o.startBeat+o.durationBeats)>=b+1e-6);
     const ch=seqChordFromNotes(active);
-    if(ch) chordTags.push({beat:b,name:ch.name,members:new Set(ch.members)});
+    if(ch){
+      const anchor=Math.max(...active.map(o=>o.startBeat));
+      chordTags.push({beat:anchor,name:ch.name,members:new Set(ch.members)});
+    }
   }
   const seen=new Set();
   let ty=14;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0,0,Math.max(0,x1-x0),h);
+  ctx.clip();
   for(const t of chordTags){
     const key=t.beat.toFixed(4)+'|'+t.name;
     if(seen.has(key)) continue;
     seen.add(key);
-    const x=beatToX(t.beat);
-    if(x<x0+20||x>x1-20) continue;
     const txt=t.name;
     ctx.font='10px monospace';
     const tw=Math.min(120,ctx.measureText(txt).width+8);
-    const tx=seqClamp(x-tw/2,x0+2,x1-tw-2);
+    const tx=beatToX(t.beat)-tw/2;
+    if(tx+tw<x0||tx>x1) continue;
     ctx.fillStyle='rgba(10,16,22,.86)';
     ctx.fillRect(tx,ty,tw,14);
     ctx.strokeStyle='rgba(79,209,224,.8)'; ctx.strokeRect(tx+.5,ty+.5,tw-1,13);
@@ -3799,6 +3902,7 @@ function seqDraw(){
     ctx.fillText(txt,tx+tw/2,ty+7);
     ty=ty>24?12:26;
   }
+  ctx.restore();
   const ph=beatToX(sequencer.playheadBeat);
   ctx.strokeStyle='rgba(255,160,40,.95)'; ctx.lineWidth=2;
   ctx.beginPath(); ctx.moveTo(ph,0); ctx.lineTo(ph,h); ctx.stroke();
@@ -3813,6 +3917,16 @@ function seqDraw(){
   seqMeta.textContent=`${sequencer.notes.length} notes · ${sequencer.timeSigNum}/${sequencer.timeSigDen} · ${sequencer.tempoBpm} BPM${seqState.playing?' · ▶':''}${seqState.recordArmed?' · REC':''}${chordTxt}`;
   const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
   seqScroll.value=maxStart>0?String(sequencer.viewStartBeat/maxStart):'0';
+  if(seqUi.selectBox){
+    const b=seqUi.selectBox;
+    ctx.save();
+    ctx.fillStyle='rgba(79,209,224,.12)';
+    ctx.strokeStyle='rgba(79,209,224,.85)';
+    ctx.setLineDash([4,3]);
+    ctx.fillRect(Math.min(b.x0,b.x1),Math.min(b.y0,b.y1),Math.abs(b.x1-b.x0),Math.abs(b.y1-b.y0));
+    ctx.strokeRect(Math.min(b.x0,b.x1)+.5,Math.min(b.y0,b.y1)+.5,Math.abs(b.x1-b.x0),Math.abs(b.y1-b.y0));
+    ctx.restore();
+  }
 }
 function seqHitTest(px,py){
   for(let i=seqUi.lastHit.length-1;i>=0;i--){
@@ -3831,8 +3945,8 @@ function seqCanvasBeatFromX(x){
 }
 function seqLaneFromY(y){
   const rows=seqRows();
-  const laneH=seqUi.lastH/Math.max(1,rows.length);
-  return Math.max(0,Math.min(rows.length-1,Math.floor(y/Math.max(1,laneH))));
+  const hit=seqUi.rowLayout.findIndex(layout=>y>=layout.top&&y<layout.top+layout.height);
+  return Math.max(0,Math.min(rows.length-1,hit<0?rows.length-1:hit));
 }
 function seqSyncControls(){
   seqBpm.value=String(sequencer.tempoBpm);
@@ -3840,8 +3954,14 @@ function seqSyncControls(){
   seqSnapSel.value=sequencer.snapDiv;
   seqQuantizeRec.checked=sequencer.quantizeRec;
   seqRecBtn.classList.toggle('on',seqState.recordArmed);
+  seqToolButtons.forEach(b=>b.classList.toggle('on',b.id==='seqTool'+sequencer.tool[0].toUpperCase()+sequencer.tool.slice(1)));
+  seqShelf.style.height=sequencer.shelfHeight+'px';
 }
 function seqSetEnabled(on){
+  if(!on&&sequencer.enabled){
+    seqDisarmRecording();
+    seqStopPlayback(false);
+  }
   sequencer.enabled=!!on;
   document.body.classList.toggle('seqOn',sequencer.enabled);
   document.getElementById('seqBtn').classList.toggle('toggledOn',sequencer.enabled);
@@ -3867,16 +3987,36 @@ seqCanvas.addEventListener('pointerdown',e=>{
   const beat=seqCanvasBeatFromX(x);
   const lane=seqLaneFromY(y);
   const row=seqRowByLane(lane);
-  if((e.button===2||e.ctrlKey)&&hit){
+  const tool=sequencer.tool;
+  const phX=seqUi.gutter+(sequencer.playheadBeat-sequencer.viewStartBeat)/sequencer.viewSpanBeats*(seqUi.lastW-seqUi.gutter-6);
+  if(Math.abs(x-phX)<=7&&y<14){
+    seqUi.drag={kind:'playhead',startX:x,startY:y};
+    try{ seqCanvas.setPointerCapture(e.pointerId); }catch(err){}
+    return;
+  }
+  if((e.button===2||e.ctrlKey||tool==='delete')&&hit){
     sequencer.notes=sequencer.notes.filter(n=>n!==hit.note);
     seqDraw(); scheduleAutosave();
     return;
   }
-  if(hit){
+  if(tool==='select'){
+    if(hit){
+      if(e.shiftKey) hit.note.selected=!hit.note.selected;
+      else seqSelectOnly(hit.note.id);
+      seqDraw();
+      return;
+    }
+    seqUi.drag={kind:'box',startX:x,startY:y,baseSelected:e.shiftKey?new Set(seqSelectedNotes().map(n=>n.id)):new Set()};
+    seqUi.selectBox={x0:x,y0:y,x1:x,y1:y};
+    try{ seqCanvas.setPointerCapture(e.pointerId); }catch(err){}
+    seqDraw();
+    return;
+  }
+  if(hit&&(tool==='auto'||tool==='move')){
     if(e.shiftKey) hit.note.selected=!hit.note.selected;
     else seqSelectOnly(hit.note.id);
     seqUi.drag={kind:hit.mode,note:hit.note,startBeat:beat,startStart:hit.note.startBeat,startDur:hit.note.durationBeats,startRowId:hit.note.rowId,startX:x,startY:y};
-  } else if(row&&x>=seqUi.gutter){
+  } else if(row&&x>=seqUi.gutter&&(tool==='auto'||tool==='place')){
     if(!e.shiftKey) seqClearSelection();
     const mult=(row._f0&&row.lastFreq)?Math.max(1e-6,row.lastFreq/row._f0):1;
     const n=seqAddNote({rowId:row.id,mult,startBeat:beat,durationBeats:seqSnapStep(),selected:true});
@@ -3893,6 +4033,23 @@ seqCanvas.addEventListener('pointermove',e=>{
   const x=e.clientX-r.left, y=e.clientY-r.top;
   const beat=seqCanvasBeatFromX(x);
   const d=seqUi.drag, n=d.note;
+  if(d.kind==='playhead'){
+    sequencer.playheadBeat=seqRoundToSnap(seqCanvasBeatFromX(x));
+    seqEnsureView();
+    seqDraw();
+    return;
+  }
+  if(d.kind==='box'){
+    seqUi.selectBox={x0:d.startX,y0:d.startY,x1:x,y1:y};
+    const left=Math.min(d.startX,x), right=Math.max(d.startX,x);
+    const top=Math.min(d.startY,y), bottom=Math.max(d.startY,y);
+    for(const h of seqUi.lastHit){
+      const inside=h.xEnd>=left&&h.x<=right&&h.yEnd>=top&&h.y<=bottom;
+      h.n.selected=d.baseSelected.has(h.n.id)||inside;
+    }
+    seqDraw();
+    return;
+  }
   if(!n) return;
   if(d.kind==='create'){
     const b0=d.startBeat, b1=beat;
@@ -3930,6 +4087,7 @@ function seqEndDrag(){
     seqNormalizeNote(n);
   }
   seqUi.drag=null;
+  seqUi.selectBox=null;
   scheduleAutosave();
   seqDraw();
 }
@@ -3944,10 +4102,64 @@ seqCanvas.addEventListener('dblclick',e=>{
   seqDraw();
 });
 seqPlayBtn.onclick=seqTogglePlayback;
-seqStopBtn.onclick=()=>{ seqStopPlayback(false); sequencer.playheadBeat=0; seqEnsurePlayheadVisible(); seqDraw(); };
-seqRecBtn.onclick=()=>{ seqState.recordArmed=!seqState.recordArmed; seqSyncControls(); seqDraw(); };
-seqBpm.onchange=e=>{ sequencer.tempoBpm=Math.max(20,Math.min(320,Math.round(+e.target.value||120))); if(seqState.playing){ seqStopPlayback(false); seqStartPlayback(); } scheduleAutosave(); seqDraw(); };
-seqBars.onchange=e=>{ sequencer.bars=Math.max(1,Math.min(128,Math.round(+e.target.value||4))); seqEnsureView(); scheduleAutosave(); seqDraw(); };
+seqStopBtn.onclick=()=>{
+  seqDisarmRecording();
+  seqStopPlayback(false);
+  sequencer.playheadBeat=0;
+  seqEnsurePlayheadVisible();
+  scheduleAutosave();
+  seqDraw();
+};
+seqRecBtn.onclick=()=>{
+  if(seqState.recordArmed) seqDisarmRecording();
+  else { seqState.recordArmed=true; seqSyncControls(); }
+  seqDraw();
+};
+seqToolButtons.forEach(button=>{
+  button.onclick=()=>{
+    sequencer.tool=button.id.replace(/^seqTool/,'').toLowerCase();
+    seqSyncControls();
+    scheduleAutosave();
+  };
+});
+seqResize.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  const y0=e.clientY, h0=seqShelf.getBoundingClientRect().height;
+  const move=ev=>{
+    ev.preventDefault();
+    const maxH=Math.max(180,Math.min(700,window.innerHeight-180));
+    sequencer.shelfHeight=Math.max(140,Math.min(maxH,h0-(ev.clientY-y0)));
+    seqShelf.style.height=sequencer.shelfHeight+'px';
+    seqDraw();
+  };
+  const finish=()=>{
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',finish);
+    window.removeEventListener('pointercancel',finish);
+    scheduleAutosave();
+  };
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',finish);
+  window.addEventListener('pointercancel',finish);
+});
+seqBpm.onchange=e=>{
+  sequencer.tempoBpm=Math.max(20,Math.min(320,Math.round(+e.target.value||120)));
+  if(seqState.playing){
+    const b=seqPlayheadMod(seqNowBeat());
+    seqDisarmRecording();
+    seqStopPlayback(false);
+    sequencer.playheadBeat=b;
+    seqStartPlayback();
+  }
+  scheduleAutosave(); seqDraw();
+};
+seqBars.onchange=e=>{
+  const wasPlaying=seqState.playing;
+  const b=wasPlaying?seqPlayheadMod(seqNowBeat()):sequencer.playheadBeat;
+  sequencer.bars=Math.max(1,Math.min(128,Math.round(+e.target.value||4)));
+  if(wasPlaying){ seqDisarmRecording(); seqStopPlayback(false); sequencer.playheadBeat=seqClamp(b,0,seqTotalBeats()); seqStartPlayback(); }
+  seqEnsureView(); scheduleAutosave(); seqDraw();
+};
 seqSnapSel.onchange=e=>{ sequencer.snapDiv=e.target.value; scheduleAutosave(); seqDraw(); };
 seqQuantizeRec.onchange=e=>{ sequencer.quantizeRec=e.target.checked; scheduleAutosave(); };
 document.getElementById('seqQuantize').onclick=()=>{ const sel=seqSelectedNotes(); seqApplyQuantize(sel.length?sel:null); scheduleAutosave(); };
@@ -3991,7 +4203,7 @@ function openHelpModal(){
   const topics=[
    ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive. While sustain is on, retriggering the same pad toggles that sustained voice off.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
    ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Rulers and range bars stay pinned for every visible view, then are pushed away by the next view.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
-   ['Getting started','sequencer','Sequencer shelf','<h3>Sequencer shelf (MVP)</h3><p>Use the toolbar <b>Seq</b> toggle to open the bottom shelf sequencer. The current MVP uses a row-lane timeline: x=time, y=rows, and note colours reflect pitch.</p><ul><li><b>Play / Stop</b> controls transport. Space also toggles play.</li><li><b>Rec</b> arms capture of live pad/binding notes into timeline notes.</li><li><b>Snap</b> sets grid division for editing and quantization.</li><li><b>Quantize rec</b> snaps captured note starts/durations to the selected grid.</li><li>Drag in empty space to create notes; drag notes to move; drag note edges to resize; Delete removes selected notes.</li><li>Double-click sets playhead. Zoom and range controls navigate longer patterns.</li></ul><p>Sequencer notes store row+ratio targets, so they follow row retuning and group-driven tuning changes.</p>'],
+   ['Getting started','sequencer','Sequencer shelf','<h3>Sequencer shelf (MVP)</h3><p>Use the toolbar <b>Seq</b> toggle to open the bottom shelf sequencer. The current MVP uses a row-lane timeline: x=time, y=rows, and note colours reflect pitch. Notes that overlap on one row receive independent vertical slots, and the lane body scrolls vertically.</p><ul><li><b>Play / Stop</b> controls transport. Space also toggles play; Stop disarms recording.</li><li><b>Rec</b> arms AudioContext-timestamped capture of live pad/binding notes.</li><li><b>Snap</b> sets grid division for editing and quantization.</li><li><b>Quantize rec</b> snaps captured note starts/durations to the selected grid.</li><li>Choose <b>Auto</b>, <b>Select</b>, <b>Move</b>, <b>Place</b>, or <b>Delete</b>. Select drags a marquee; Auto uses context to select, move, create, resize, and delete.</li><li>Drag the playhead triangle to seek, or double-click the timeline. Zoom and range controls navigate the explicit loop length.</li><li>Drag the shelf’s top edge to resize; toolbars stay fixed while note lanes scroll.</li></ul><p>Sequencer notes store row+ratio targets, so they follow row retuning and group-driven tuning changes. <b>Loop bars</b> is the explicit song/loop length for this MVP; playback wraps at that boundary.</p>'],
    ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
    ['Getting started','projects','Projects & sharing','<h3>Projects &amp; sharing</h3><p><b>Save</b> stores named projects in this browser and thumbnails their current canvas. <b>Load</b> opens the project browser. <b>New</b> starts a small blank scene.</p><p><b>Share</b> compresses the workspace into a URL fragment. Settings also provides raw JSON export/import and the project browser supports files. The automatic session restore is separate from named saves.</p>'],
@@ -4066,7 +4278,9 @@ function openWhatsNewModal(){
       <li><b>MVP sequencer shelf</b> — Added a new bottom sequencer panel, toggled by <b>Seq</b> in the toolbar.</li>
       <li><b>Transport + playhead</b> — Added Play/Stop controls, draggable playhead behavior, keyboard Space toggle, and timeline zoom/scroll navigation.</li>
       <li><b>Timeline note editing</b> — Added note creation, drag move, edge resize, selection, delete, and quantize actions on a row-lane timeline.</li>
-      <li><b>Real-time capture</b> — Added record-armed capture from live played notes with optional grid quantization.</li>
+      <li><b>Real-time capture</b> — Added record-armed, AudioContext-timestamped capture from live played notes with optional grid quantization.</li>
+      <li><b>Precise forward scheduling</b> — Playback preplans events on the Web Audio timeline, while the UI scheduler only maintains the rolling look-ahead window.</li>
+      <li><b>Editing tools & stacked lanes</b> — Added Auto/Select/Move/Place/Delete tools, marquee selection, resizable shelf, vertical lane scrolling, and independent slots for simultaneous notes on one row.</li>
       <li><b>Chord tags on timeline</b> — Sequencer now highlights recognized simultaneities with chord labels and selected-note chord readout.</li>
     </ul>
     <div class="mhelp" style="margin-left:18px">This latest release note is shown once for each ScaleLab version.</div>
@@ -4726,6 +4940,7 @@ function exportWS(){
     sequencer:{
       enabled:sequencer.enabled, tempoBpm:sequencer.tempoBpm, timeSigNum:sequencer.timeSigNum, timeSigDen:sequencer.timeSigDen,
       bars:sequencer.bars, viewMode:'rows', snapDiv:sequencer.snapDiv, quantizeRec:sequencer.quantizeRec,
+      tool:sequencer.tool, shelfHeight:sequencer.shelfHeight,
       playheadBeat:sequencer.playheadBeat, viewStartBeat:sequencer.viewStartBeat, viewSpanBeats:sequencer.viewSpanBeats,
       notes:sequencer.notes.map(n=>({id:n.id,rowId:n.rowId,mult:n.mult,startBeat:n.startBeat,durationBeats:n.durationBeats,velocity:n.velocity}))
     },
