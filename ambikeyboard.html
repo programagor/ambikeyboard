@@ -223,7 +223,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.4</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.5</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -338,7 +338,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.4';
+const APP_VERSION='25.5';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -740,6 +740,7 @@ function computeF0(row,stack=[]){
   const v=evalAST(row._ast,name=>{
     const r=findRow(name);
     if(r){
+      if(r._seqF0Override>0&&isFinite(r._seqF0Override)) return r._seqF0Override;
       if(r.lastFreq!=null) return r.lastFreq;
       return computeF0(r,stack.concat(row.id));
     }
@@ -3173,6 +3174,7 @@ function nearestPtV(x,yUn,v){
 }
 function touchRow(row,f,suffix){
   row.lastFreq=f; row._lt=++playTick;
+  row._seqF0Override=f;
   if(suffix==null) suffix='*'+fmtNum(f/(row._f0||f));
   try{ row.lastExpr=simplifyText('('+row.expr+')'+suffix); }
   catch(e){ row.lastExpr='('+row.expr+')'+suffix; }
@@ -3809,25 +3811,34 @@ function seqStopPlayback(resetPlayhead=false){
 function seqTriggerNote(note,when,startAbsBeat){
   if(!seqState.playing) return;
   const row=findRow(note.rowId);
-  if(!row||!row._f0||row.mute) return;
+  if(!row||!row._f0) return;
   const snapshotBeat=seqPlayheadMod(startAbsBeat);
   const f=seqSnapshotNoteFreq(snapshotBeat,note)||row._f0*note.mult;
   const vk='sq:'+note.id+':'+Math.round(startAbsBeat*1000);
-  startVoice(vk,f,row,row.id+'|'+note.mult,note.velocity,Math.round(note.velocity*127),{
-    source:'sequencer',
-    startTime:when,
-    endTime:when+note.durationBeats*60/sequencer.tempoBpm
-  });
-  const liveRow=findRow(note.rowId);
-  if(liveRow&&!liveRow.mute){
-    touchRow(liveRow,f,'*'+fmtNum(note.mult));
-    liveRow._seqF0Override=f;
+  if(!row.mute){
+    startVoice(vk,f,row,row.id+'|'+note.mult,note.velocity,Math.round(note.velocity*127),{
+      source:'sequencer',
+      startTime:when,
+      endTime:when+note.durationBeats*60/sequencer.tempoBpm
+    });
   }
+  const now=actx?actx.currentTime:0;
+  const retuneDelay=Math.max(0,(when-now)*1000);
+  const retuneTimer=setTimeout(()=>{
+    if(!seqState.playing) return;
+    const liveRow=findRow(note.rowId);
+    if(!liveRow) return;
+    const liveF=seqSnapshotNoteFreq(seqPlayheadMod(startAbsBeat),note)||liveRow._seqF0Override||liveRow._f0*note.mult;
+    touchRow(liveRow,liveF,'*'+fmtNum(note.mult));
+    refreshF0s();
+    rebuild();
+    scheduleVoiceUiUpdate();
+  },retuneDelay);
+  seqState.timers.add(retuneTimer);
 }
 function seqScheduleWindow(fromAbs,toAbs){
   const total=seqTotalBeats();
   const queue=[];
-  let retuneChanged=false;
   for(const note of sequencer.notes){
     const base=seqClamp(note.startBeat,0,total-SEQ_MIN_DUR_BEATS);
     const n0=Math.floor((fromAbs-base)/total)-1;
@@ -3841,11 +3852,6 @@ function seqScheduleWindow(fromAbs,toAbs){
   queue.sort((a,b)=>a.when-b.when||a.note.startBeat-b.note.startBeat||a.note.id.localeCompare(b.note.id));
   for(const item of queue){
     seqTriggerNote(item.note,item.when,item.startAbs);
-    retuneChanged=true;
-  }
-  if(retuneChanged){
-    refreshF0s();
-    rebuild();
   }
 }
 function seqTick(){
@@ -4474,6 +4480,7 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Immediate live retuning</b> — Retuning a parent row now updates its own F0 and every dependent row immediately, including held binding targets that are re-pushed afterward.</li>
        <li><b>Live canvas retuning</b> — Sequencer-triggered retuning now changes the originating row F0 and rebuilds its canvas pads, while follower/group rows update from the new live frequency.</li>
       <li><b>Live sequencer retuning</b> — Sequencer retuning triggers now update the originating row's live F0 state and follower/group calculations at the actual scheduled beat.</li>
       <li><b>Loop length feedback</b> — The loop ruler shows bar boundaries, bar numbers, a loop-end marker, and toolbar beats/bars metadata.</li>
@@ -5043,7 +5050,12 @@ function importWSSafe(txt){
   const d=JSON.parse(txt);
   if(!d||!Array.isArray(d.rows)) throw new Error('not a workspace JSON');
   const rowObjs=d.rows.map(o=>mkRow(o));
-  rowObjs.forEach(r=>{ r.partials=partsNormalize(r.partials); });
+  rowObjs.forEach(r=>{
+    r.partials=partsNormalize(r.partials);
+    if(r.seqF0Override>0&&isFinite(r.seqF0Override)){
+      r._seqF0Override=r.seqF0Override;
+    }
+  });
   const byId=new Map(rowObjs.map(r=>[r.id,r]));
   let mx=0; for(const r of rowObjs){ const m=r.id.match(/^row(\d+)$/); if(m) mx=Math.max(mx,+m[1]); }
   uid=Math.max(uid,mx+1);
@@ -5142,7 +5154,7 @@ function exportWS(){
     rows:allRows().map(r=>({id:r.id,label:r.label,expr:r.expr,type:r.type,groups:r.groups,ratiosTxt:r.ratiosTxt,
       repeatOct:r.repeatOct,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
       usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,
-      adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
+      adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr,seqF0Override:r._seqF0Override||null})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
     sequencer:{
       enabled:sequencer.enabled, tempoBpm:sequencer.tempoBpm, timeSigNum:sequencer.timeSigNum, timeSigDen:sequencer.timeSigDen,
