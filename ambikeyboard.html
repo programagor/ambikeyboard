@@ -1219,30 +1219,29 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   }
   const source=(meta&&meta.source)||'live';
   voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder,source});
-  noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
+  if(source!=='sequencer'){
+    noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
+  }
   const midiValue=Math.max(1,Math.min(127,Math.round(+midiVelocity||100)));
-  const midiDelay=Math.max(0,(t-actx.currentTime)*1000);
   let midiTimer=0;
-  if(midiDelay>1){
-    midiTimer=setTimeout(()=>midiNoteOn(key,f,midiValue),midiDelay);
-  } else midiNoteOn(key,f,midiValue);
+  if(source!=='sequencer'){
+    midiNoteOn(key,f,midiValue);
+  }
   if(source!=='sequencer') seqCaptureStart(key,row,padKey,velocity,t);
   const voice=voices.get(key);
   if(voice){
     voice.midiTimer=midiTimer;
     if(meta&&meta.endTime>t){
       const end=Math.max(t,meta.endTime);
-      if(typeof g.gain.cancelAndHoldAtTime==='function') g.gain.cancelAndHoldAtTime(end);
-      else g.gain.setValueAtTime(peak*env.s,end);
+      g.gain.setValueAtTime(peak*env.s,end);
       g.gain.exponentialRampToValueAtTime(0.0008,end+env.r);
       for(const o of oscs) o.stop(end+env.r+0.05);
       const cleanupDelay=Math.max(0,(end+env.r+.07-actx.currentTime)*1000);
       const cleanupTimer=setTimeout(()=>{
         if(voices.get(key)!==voice) return;
         if(voice.midiTimer) clearTimeout(voice.midiTimer);
-        midiNoteOff(key);
         voices.delete(key);
-        if(!document.hidden) { drawAll(); updateReadout(); }
+        if(!document.hidden) scheduleVoiceUiUpdate();
       },cleanupDelay);
       voice.cleanupTimer=cleanupTimer;
     }
@@ -1253,8 +1252,10 @@ function stopVoice(key,silent,stopAt=null){
   if(v.cleanupTimer) clearTimeout(v.cleanupTimer);
   if(v.midiTimer) clearTimeout(v.midiTimer);
   const midiDelay=Math.max(0,((stopAt??actx.currentTime)-actx.currentTime)*1000);
-  if(midiDelay>1) setTimeout(()=>midiNoteOff(key),midiDelay);
-  else midiNoteOff(key);
+  if(v.source!=='sequencer'){
+    if(midiDelay>1) setTimeout(()=>midiNoteOff(key),midiDelay);
+    else midiNoteOff(key);
+  }
   const env=envOf(v.row), t=Math.max(actx.currentTime,stopAt??actx.currentTime);
   if(typeof v.g.gain.cancelAndHoldAtTime==='function') v.g.gain.cancelAndHoldAtTime(t);
   else {
@@ -1265,7 +1266,7 @@ function stopVoice(key,silent,stopAt=null){
   for(const o of v.oscs) o.stop(t+env.r+0.05);
   voices.delete(key);
   if(v.source!=='sequencer') seqCaptureStop(key,t);
-  if(!silent){ drawAll(); updateReadout(); }
+  if(!silent){ scheduleVoiceUiUpdate(); }
 }
 let shiftSus=false, ledSus=false, sustainOn=false;
 function updateSustain(){
@@ -1277,7 +1278,6 @@ function updateSustain(){
 }
 function releaseVoice(key){
   const v=voices.get(key);
-  if(v&&v.source!=='sequencer') seqCaptureStop(key,actx?actx.currentTime:0);
   if(v&&sustainOn){ v.sus=true; drawAll(); updateReadout(); }
   else stopVoice(key);
 }
@@ -1443,6 +1443,16 @@ function midiInPlayOff(note,ch){
 let geomQueued=false;
 function scheduleGeom(){ if(geomQueued)return; geomQueued=true;
   requestAnimationFrame(()=>{geomQueued=false;rebuild();}); }
+let voiceUiQueued=false;
+function scheduleVoiceUiUpdate(){
+  if(voiceUiQueued) return;
+  voiceUiQueued=true;
+  requestAnimationFrame(()=>{
+    voiceUiQueued=false;
+    drawAll();
+    updateReadout();
+  });
+}
 
 function nearestNoteStr(f){
   const mf=69+12*Math.log2(f/settings.A4);
@@ -2589,7 +2599,16 @@ function drawView(v){
     drawPinnedRuler(v);
   }
 }
-function drawAll(){ for(const v of views) drawView(v); seqDraw(); }
+let drawAllQueued=false;
+function drawAll(){
+  if(drawAllQueued) return;
+  drawAllQueued=true;
+  requestAnimationFrame(()=>{
+    drawAllQueued=false;
+    for(const v of views) drawView(v);
+    seqDraw();
+  });
+}
 function drawGrid(v){
   const ctx=v.ctx, A4=settings.A4, W=v.W, H=v.H, rh=v.rh;
   const semis=(v.xMax-v.xMin)*12, semiPx=W/Math.max(semis,1e-9);
@@ -3133,9 +3152,8 @@ function pressPad(pt,vkey){
   if(togglePadVoiceIfSustained(pt.key)){ scheduleGeom(); return; }
   touchRow(pt.row,pt.f,pt.spawn||'');
   if(!pt.row.mute) startVoice(vkey,pt.f,pt.row,pt.key);
-  drawAll();
+  scheduleVoiceUiUpdate();
   scheduleGeom();
-  updateReadout();
 }
 function bindingTargets(b){
   const seq=(Array.isArray(b.seq)&&b.seq.length)?b.seq:[b];
@@ -3167,7 +3185,7 @@ function playBinding(baseKey,b,velocity=1,midiVelocity=100){
     } else startVoice(vk,t.f,null,null,velocity,midiVelocity);
   }
   bindingActive.set(baseKey,ids);
-  drawAll(); scheduleGeom(); updateReadout();
+  scheduleVoiceUiUpdate(); scheduleGeom();
 }
 function releaseBinding(baseKey){
   for(const vk of (bindingActive.get(baseKey)||[])) releaseVoice(vk);
@@ -3680,6 +3698,7 @@ function seqTriggerNote(note,when,startAbsBeat){
 function seqScheduleWindow(fromAbs,toAbs){
   const total=seqTotalBeats();
   const queue=[];
+  let retuneChanged=false;
   for(const note of sequencer.notes){
     const base=seqClamp(note.startBeat,0,total-SEQ_MIN_DUR_BEATS);
     const n0=Math.floor((fromAbs-base)/total)-1;
@@ -3691,7 +3710,14 @@ function seqScheduleWindow(fromAbs,toAbs){
     }
   }
   queue.sort((a,b)=>a.when-b.when||a.note.startBeat-b.note.startBeat||a.note.id.localeCompare(b.note.id));
-  for(const item of queue) seqTriggerNote(item.note,item.when,item.startAbs);
+  for(const item of queue){
+    seqTriggerNote(item.note,item.when,item.startAbs);
+    retuneChanged=true;
+  }
+  if(retuneChanged){
+    refreshF0s();
+    scheduleGeom();
+  }
 }
 function seqTick(){
   if(!seqState.playing||!actx) return;
