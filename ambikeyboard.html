@@ -211,7 +211,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.1</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.2</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -325,7 +325,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.1';
+const APP_VERSION='25.2';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -1235,6 +1235,7 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   const voice=voices.get(key);
   if(voice){
     voice.midiTimer=midiTimer;
+    if(source==='sequencer') scheduleVoiceUiUpdate();
     if(meta&&meta.endTime>t){
       const end=Math.max(t,meta.endTime);
       g.gain.setValueAtTime(peak*env.s,end);
@@ -3782,6 +3783,7 @@ function seqStopPlayback(resetPlayhead=false){
   for(const k of [...voices.keys()]) if(k.startsWith('sq:')) stopVoice(k,true);
   if(resetPlayhead) sequencer.playheadBeat=0;
   seqPlayBtn.classList.remove('on');
+  scheduleVoiceUiUpdate();
   seqDraw();
 }
 function seqTriggerNote(note,when,startAbsBeat){
@@ -3838,6 +3840,7 @@ function seqTick(){
   seqScheduleWindow(from,to);
   seqState.nextBeat=to;
   sequencer.playheadBeat=seqPlayheadMod(seqNowBeat(now));
+  scheduleVoiceUiUpdate();
   seqEnsurePlayheadVisible();
   seqDraw();
 }
@@ -4382,6 +4385,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
+   ['25.1','Per-beat sequencer snapshots',['Added per-beat row-tuning snapshots for colours and chord names.','Active cursors and chord overlays use AudioContext-time active voices.']],
    ['25.0','Sequencer shelf MVP',['Added the bottom sequencer shelf, transport/playhead, row-lane editing, real-time capture, quantization, and timeline chord tags.','Added stacked note lanes, vertical scrolling, resizable shelf, and editing tools.','Added sequencer workspace persistence, Help documentation, and versioned release notes.']],
    ['24.0','Unified chord workflow',['Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.','Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.','Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.','Global settings gained chord-match tolerance (average cents) for controlling when approximate names appear.','Chord arcs gained collision-aware labels and cyan member highlighting for recognized notes.']],
    ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
@@ -4412,6 +4416,7 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Reliable cursor updates</b> — Canvas cursors now refresh when a scheduled voice starts, when it releases, and during transport ticks, using the actual voice map as the source of truth.</li>
       <li><b>Per-beat timeline tuning</b> — Retunable-row colours and chord names now use frozen frequency snapshots at each timeline beat instead of the current global tuning.</li>
       <li><b>Voice cleanup</b> — Released sequencer voices are removed on the AudioContext timeline, clearing frequency cursors and active chord overlays promptly.</li>
       <li><b>Retunable-row accuracy</b> — Scheduled sequencer events now calculate follower pitches from the tuning state at their actual beat.</li>
