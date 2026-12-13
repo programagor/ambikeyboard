@@ -102,11 +102,23 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 #seqToolBtns{display:inline-flex;gap:2px;padding-right:4px;border-right:1px solid #2b3648;}
 #seqToolBtns button{padding:2px 6px;}
 #seqToolBtns button.on{outline-color:var(--accent);}
+#seqToolbar button,#seqRange button{background:#1a2230;border:1px solid #2b3648;border-radius:6px;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+#seqToolbar button:hover,#seqRange button:hover{filter:brightness(1.2);}
+#seqToolbar button.accent,#seqToolbar button.on,#seqRange button.on{outline:2px solid var(--accent2);}
+#seqLoopMeta{font-size:.62rem;color:#7f90ab;font-family:monospace;white-space:nowrap;}
 #seqViewport{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:#0b111a;scrollbar-color:#3b4b65 #0b111a;}
+#seqViewport::-webkit-scrollbar{width:26px;}
+#seqViewport::-webkit-scrollbar-track{background:var(--panel);border-left:1px solid var(--line);}
+#seqViewport::-webkit-scrollbar-thumb{background:var(--accent);border:4px solid var(--panel);border-radius:8px;min-height:24px;}
 #seqCanvas{width:100%;display:block;touch-action:none;background:#0b111a;}
 #seqRange{height:30px;display:flex;align-items:center;gap:6px;padding:0 8px;background:#101823;border-top:1px solid #223044;}
 #seqRange button{padding:2px 7px;font-size:.8rem;line-height:1}
 #seqScroll{flex:1;min-width:0;}
+#seqScroll{-webkit-appearance:none;appearance:none;height:22px;background:#1b2432;border:1px solid #2b3648;border-radius:6px;outline:none;cursor:grab;}
+#seqScroll::-webkit-slider-runnable-track{height:20px;background:transparent;border-radius:4px;}
+#seqScroll::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;margin-top:0;background:var(--accent);border:1px solid #ffc27a;border-radius:4px;}
+#seqScroll::-moz-range-track{height:20px;background:transparent;border-radius:4px;}
+#seqScroll::-moz-range-thumb{width:18px;height:18px;background:var(--accent);border:1px solid #ffc27a;border-radius:4px;}
 #oscScope{position:absolute;right:10px;bottom:40px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:2200}
 #modalBack{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;display:none;align-items:center;justify-content:center;color:var(--text);}
 #modalBack::backdrop{background:#000a;}
@@ -211,7 +223,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.2</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.3</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -255,6 +267,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
     </div>
     <label class="seqCtl">BPM <input type="number" id="seqBpm" min="20" max="320" step="1"></label>
     <label class="seqCtl">Loop bars <input type="number" id="seqBars" min="1" max="128" step="1"></label>
+    <span id="seqLoopMeta"></span>
     <label class="seqCtl">Snap
       <select id="seqSnap">
         <option value="1/4">1/4</option>
@@ -325,7 +338,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.2';
+const APP_VERSION='25.3';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -3603,6 +3616,7 @@ const seqQuantizeRec=document.getElementById('seqQuantizeRec');
 const seqPlayBtn=document.getElementById('seqPlay');
 const seqStopBtn=document.getElementById('seqStop');
 const seqRecBtn=document.getElementById('seqRec');
+const seqLoopMeta=document.getElementById('seqLoopMeta');
 const seqViewport=document.getElementById('seqViewport');
 const seqResize=document.getElementById('seqResize');
 const seqToolButtons=[...document.querySelectorAll('#seqToolBtns button')];
@@ -3798,6 +3812,19 @@ function seqTriggerNote(note,when,startAbsBeat){
     startTime:when,
     endTime:when+note.durationBeats*60/sequencer.tempoBpm
   });
+  const now=actx?actx.currentTime:0;
+  const retuneDelay=Math.max(0,(when-now)*1000);
+  const retuneTimer=setTimeout(()=>{
+    if(!seqState.playing) return;
+    const liveRow=findRow(note.rowId);
+    if(!liveRow||liveRow.mute) return;
+    const liveF=seqSnapshotNoteFreq(seqPlayheadMod(startAbsBeat),note)||liveRow._f0*note.mult;
+    touchRow(liveRow,liveF,'*'+fmtNum(note.mult));
+    refreshF0s();
+    scheduleGeom();
+    scheduleVoiceUiUpdate();
+  },retuneDelay);
+  seqState.timers.add(retuneTimer);
 }
 function seqScheduleWindow(fromAbs,toAbs){
   const total=seqTotalBeats();
@@ -3970,6 +3997,37 @@ function seqDraw(){
     ctx.lineWidth=major?1.2:1;
     ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
   }
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0,0,Math.max(0,x1-x0),h);
+  ctx.clip();
+  const beatsPerBar=sequencer.timeSigNum;
+  const barCount=sequencer.bars;
+  for(let bar=0;bar<=barCount;bar++){
+    const beat=bar*beatsPerBar;
+    if(beat<b0-1e-9||beat>b1+1e-9) continue;
+    const x=beatToX(beat);
+    const isLoopEnd=bar===barCount;
+    ctx.strokeStyle=isLoopEnd?'rgba(255,160,40,.95)':'rgba(255,255,255,.16)';
+    ctx.lineWidth=isLoopEnd?2:1;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+    if(!isLoopEnd){
+      const next=beatToX(Math.min(total,(bar+1)*beatsPerBar));
+      const cx=(x+next)/2;
+      ctx.fillStyle=bar%2?'rgba(180,194,214,.72)':'rgba(220,228,238,.82)';
+      ctx.font='600 9px monospace';
+      ctx.textAlign='center'; ctx.textBaseline='top';
+      ctx.fillText('BAR '+(bar+1),cx,2);
+    }
+  }
+  const loopEndX=beatToX(seqTotalBeats());
+  if(loopEndX>=x0&&loopEndX<=x1){
+    ctx.fillStyle='rgba(255,160,40,.95)';
+    ctx.font='600 9px monospace';
+    ctx.textAlign='right'; ctx.textBaseline='top';
+    ctx.fillText('LOOP END',Math.min(x1-2,loopEndX-4),12);
+  }
+  ctx.restore();
   for(let i=0;i<seqUi.rowLayout.length;i++){
     const layout=seqUi.rowLayout[i];
     const y=layout.top, laneH=layout.height, row=layout.row;
@@ -4095,6 +4153,9 @@ function seqSyncControls(){
   seqRecBtn.classList.toggle('on',seqState.recordArmed);
   seqToolButtons.forEach(b=>b.classList.toggle('on',b.id==='seqTool'+sequencer.tool[0].toUpperCase()+sequencer.tool.slice(1)));
   seqShelf.style.height=sequencer.shelfHeight+'px';
+  if(seqLoopMeta){
+    seqLoopMeta.textContent=`${sequencer.timeSigNum}/${sequencer.timeSigDen} · ${sequencer.bars} bars · ${seqTotalBeats()} beats`;
+  }
 }
 function seqSetEnabled(on){
   if(!on&&sequencer.enabled){
@@ -4297,6 +4358,7 @@ seqBars.onchange=e=>{
   const b=wasPlaying?seqPlayheadMod(seqNowBeat()):sequencer.playheadBeat;
   sequencer.bars=Math.max(1,Math.min(128,Math.round(+e.target.value||4)));
   if(wasPlaying){ seqDisarmRecording(); seqStopPlayback(false); sequencer.playheadBeat=seqClamp(b,0,seqTotalBeats()); seqStartPlayback(); }
+  seqSyncControls();
   seqEnsureView(); scheduleAutosave(); seqDraw();
 };
 seqSnapSel.onchange=e=>{ sequencer.snapDiv=e.target.value; scheduleAutosave(); seqDraw(); };
@@ -4385,8 +4447,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
-   ['25.1','Per-beat sequencer snapshots',['Added per-beat row-tuning snapshots for colours and chord names.','Active cursors and chord overlays use AudioContext-time active voices.']],
-   ['25.0','Sequencer shelf MVP',['Added the bottom sequencer shelf, transport/playhead, row-lane editing, real-time capture, quantization, and timeline chord tags.','Added stacked note lanes, vertical scrolling, resizable shelf, and editing tools.','Added sequencer workspace persistence, Help documentation, and versioned release notes.']],
+   ['25.x','Sequencer MVP rollup',['Released the sequencer shelf, transport, row-lane editor, real-time capture, quantization, and timeline chord tags.','Added per-beat tuning snapshots, live sequencer retuning, stacked row lanes, editing tools, resizable shelf, and reliable cursor cleanup.','Added sequencer workspace persistence, Help documentation, loop-bar feedback, and release rollup notes.']],
    ['24.0','Unified chord workflow',['Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.','Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.','Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.','Global settings gained chord-match tolerance (average cents) for controlling when approximate names appear.','Chord arcs gained collision-aware labels and cyan member highlighting for recognized notes.']],
    ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
@@ -4416,6 +4477,9 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Live sequencer retuning</b> — Sequencer retuning triggers now update the originating row's live F0 state and follower/group calculations at the actual scheduled beat.</li>
+      <li><b>Loop length feedback</b> — The loop ruler shows bar boundaries, bar numbers, a loop-end marker, and toolbar beats/bars metadata.</li>
+      <li><b>Sequencer UI consistency</b> — Sequencer buttons and horizontal scrolling controls now use the canvas toolbar and range-control visual language.</li>
       <li><b>Reliable cursor updates</b> — Canvas cursors now refresh when a scheduled voice starts, when it releases, and during transport ticks, using the actual voice map as the source of truth.</li>
       <li><b>Per-beat timeline tuning</b> — Retunable-row colours and chord names now use frozen frequency snapshots at each timeline beat instead of the current global tuning.</li>
       <li><b>Voice cleanup</b> — Released sequencer voices are removed on the AudioContext timeline, clearing frequency cursors and active chord overlays promptly.</li>
