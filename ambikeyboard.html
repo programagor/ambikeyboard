@@ -54,6 +54,8 @@ body.hideHeaders #headers{display:none;}
 .rowGrip{position:absolute;left:0;right:0;height:7px;cursor:ns-resize;z-index:6;touch-action:none;}
 .rowGrip:hover{background:#ffa02833;}
 .rh-drag{flex:none;width:16px;display:flex;align-items:center;justify-content:center;color:#55637c;cursor:grab;touch-action:none;font-size:.8rem;}
+.rh-drag{position:relative;z-index:2;color:#d8e1ee;background:rgba(11,15,22,.62);border-right:1px solid rgba(255,255,255,.10);}
+.rhead::before{content:'';position:absolute;left:0;top:0;bottom:0;width:16px;background:var(--row-swatch,#5aa9e6);opacity:.92;z-index:0;}
 .rh-body{flex:1;min-width:0;display:flex;flex-direction:column;padding:4px 2px;}
 .rh-top{display:flex;align-items:center;gap:4px;min-width:0;}
 .rh-label{font-weight:600;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;cursor:pointer;}
@@ -87,6 +89,36 @@ body.hideSliders .vhbar{display:none;}
 #interval{flex:none;color:var(--accent2);font-family:monospace;max-width:48%;overflow:hidden;text-overflow:ellipsis;}
 #interval .dim{opacity:.62;}
 #readout{flex:none;color:#ffd700;font-family:monospace;}
+#seqShelf{display:none;position:relative;flex:none;height:240px;background:#0f151f;border-top:1px solid var(--line);border-bottom:1px solid var(--line);min-height:140px;}
+body.seqOn #seqShelf{display:flex;flex-direction:column;}
+#seqResize{position:absolute;left:0;right:0;top:-5px;height:10px;cursor:ns-resize;touch-action:none;z-index:8;}
+#seqResize:hover{background:#ffa02833;}
+#seqToolbar{height:34px;display:flex;align-items:center;gap:6px;padding:4px 8px;background:#111a26;border-bottom:1px solid #223044;flex:none;}
+#seqToolbar button{padding:2px 7px;font-size:.74rem;line-height:1.2}
+#seqToolbar button.on{outline:2px solid var(--accent2);}
+#seqToolbar #seqRec.on{outline-color:#ff5d73;color:#ffd2d8;}
+.seqCtl{display:inline-flex;align-items:center;gap:4px;font-size:.7rem;color:#a6b5cd;}
+.seqCtl input[type=number]{width:64px;padding:2px 4px;font-size:.72rem;}
+.seqCtl select{padding:2px 4px;font-size:.72rem;}
+#seqMeta{margin-left:auto;font-size:.7rem;color:#8da2bf;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#seqToolBtns{display:inline-flex;gap:2px;padding-right:4px;border-right:1px solid #2b3648;}
+#seqToolBtns button{padding:2px 6px;}
+#seqToolBtns button svg,#seqRange button svg,#seqRewind svg{display:block;}
+#seqToolBtns button.on{outline-color:var(--accent);}
+#seqToolbar button,#seqRange button{background:#1a2230;border:1px solid #2b3648;border-radius:6px;color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+#seqToolbar button:hover,#seqRange button:hover{filter:brightness(1.2);}
+#seqToolbar button.accent,#seqToolbar button.on,#seqRange button.on{outline:2px solid var(--accent2);}
+#seqLoopMeta{font-size:.62rem;color:#7f90ab;font-family:monospace;white-space:nowrap;}
+#seqViewport{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:#0b111a;scrollbar-width:none;}
+#seqViewport::-webkit-scrollbar{width:0;height:0;}
+#seqVTrack{position:absolute;right:0;top:0;bottom:0;width:26px;background:var(--panel);border-left:1px solid var(--line);touch-action:none;z-index:12;display:none;}
+#seqVThumb{position:absolute;left:4px;right:4px;background:var(--accent);border-radius:4px;opacity:.85;cursor:grab;touch-action:none;}
+#seqCanvas{width:100%;display:block;touch-action:none;background:#0b111a;}
+#seqRange{height:30px;display:flex;align-items:center;gap:6px;padding:0 8px;background:#101823;border-top:1px solid #223044;}
+#seqRange button{padding:2px 7px;font-size:.8rem;line-height:1}
+#seqScrollTrack{position:relative;flex:1;height:22px;background:#1b2432;border:1px solid #2b3648;border-radius:6px;touch-action:none;}
+#seqScrollSel{position:absolute;top:1px;bottom:1px;background:#ffa02822;border:1px solid var(--accent);border-radius:4px;cursor:grab;touch-action:none;}
+#seqScrollTh1,#seqScrollTh2{position:absolute;top:-1px;bottom:-1px;width:18px;background:var(--accent);border-radius:4px;border:1px solid #ffc27a;cursor:ew-resize;touch-action:none;transform:translateX(-9px);}
 #oscScope{position:absolute;right:10px;bottom:40px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:2200}
 #modalBack{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;display:none;align-items:center;justify-content:center;color:var(--text);}
 #modalBack::backdrop{background:#000a;}
@@ -191,7 +223,7 @@ body.hideSliders .vhbar{display:none;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V24.0</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.13</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -206,6 +238,7 @@ body.hideSliders .vhbar{display:none;}
   <button id="assignBtn" title="Toggle key-assignment mode (keyboard letters or MIDI notes)"></button>
   <button id="hdrBtn" title="Show/hide row headers"></button>
   <button id="slBtn" title="Show/hide view sliders"></button>
+  <button id="seqBtn" title="Show/hide sequencer shelf"></button>
   <button id="oscBtn" title="Show/hide oscilloscope"></button>
   <button id="helpBtn" title="Help and what's new"></button>
   <button id="setBtn" title="Global settings"></button>
@@ -218,6 +251,49 @@ body.hideSliders .vhbar{display:none;}
   <div id="headers"><div class="colTitle">R O W S</div><div id="headersInner"></div><div id="dropLine"></div><div id="hdrResize" title="Drag to resize header column"></div></div>
   <div id="cvwrap"><div id="viewStack"></div><canvas id="oscScope"></canvas></div>
   <div id="vbar"><div id="vthumb"></div></div>
+</div>
+<div id="seqShelf" aria-label="Sequencer shelf">
+  <div id="seqResize" title="Drag to resize sequencer shelf"></div>
+  <div id="seqToolbar">
+    <button id="seqPlay" title="Play/stop sequencer">▶ Play</button>
+    <button id="seqStop" title="Stop and rewind playhead">■ Stop</button>
+    <button id="seqRewind" title="Return playhead to start"></button>
+    <button id="seqRec" title="Arm/disarm real-time capture">● Rec</button>
+    <div id="seqToolBtns" aria-label="Sequencer tools">
+      <button id="seqToolAuto" class="on" title="Auto tool: contextually select, move, place, or resize"></button>
+      <button id="seqToolSelect" title="Box-select notes"></button>
+      <button id="seqToolMove" title="Move notes"></button>
+      <button id="seqToolPlace" title="Place notes"></button>
+      <button id="seqToolResize" title="Resize notes"></button>
+      <button id="seqToolDelete" title="Click notes to delete"></button>
+    </div>
+    <label class="seqCtl">BPM <input type="number" id="seqBpm" min="20" max="320" step="1"></label>
+    <label class="seqCtl">Loop bars <input type="number" id="seqBars" min="1" max="128" step="1"></label>
+    <span id="seqLoopMeta"></span>
+    <label class="seqCtl">Snap
+      <select id="seqSnap">
+        <option value="1/4">1/4</option>
+        <option value="1/8">1/8</option>
+        <option value="1/16" selected>1/16</option>
+        <option value="1/32">1/32</option>
+      </select>
+    </label>
+    <label class="seqCtl"><input type="checkbox" id="seqQuantizeRec" checked> Quantize rec</label>
+    <button id="seqQuantize" title="Quantize selected notes or all notes">Quantize</button>
+    <span id="seqMeta"></span>
+  </div>
+  <div id="seqViewport"><canvas id="seqCanvas"></canvas><div id="seqVTrack"><div id="seqVThumb"></div></div></div>
+  <div id="seqRange">
+    <div id="seqScrollTrack">
+      <div id="seqScrollSel"></div>
+      <div id="seqScrollTh1"></div>
+      <div id="seqScrollTh2"></div>
+    </div>
+    <button id="seqPanLeft" title="Move view left one screen"></button>
+    <button id="seqPanRight" title="Move view right one screen"></button>
+    <button id="seqZoomOut" title="Zoom out timeline"></button>
+    <button id="seqZoomIn" title="Zoom in timeline"></button>
+  </div>
 </div>
 <div id="statusBar"><span id="hint"></span><span id="interval"></span><span id="readout"></span></div>
 
@@ -243,10 +319,17 @@ const ICONS={
  chevsL:'<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>',
  chevsR:'<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>',
  ruler:'<rect x="2" y="8.5" width="20" height="7" rx="1"/><path d="M6.5 8.5v3M10.5 8.5v3M14.5 8.5v3M18.5 8.5v3"/>',
+ selectBox:'<rect x="3" y="3" width="18" height="18" rx="1" stroke-dasharray="3 2"/><path d="M8 8h8v8H8z"/>',
+ move:'<path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/>',
+ place:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+ resize:'<path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/>',
+ rewind:'<path d="M5 5v14M19 5l-9 7 9 7z"/>',
  fileNew:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/>',
  save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
  open:'<path d="M2 7a1 1 0 0 1 1-1h5l2 2h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 11.5v4.5M9.8 13.6 12 11.4l2.2 2.2"/>',
- share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.6l7.4-3.4M8.3 13.4l7.4 3.4"/>'
+ share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.6l7.4-3.4M8.3 13.4l7.4 3.4"/>',
+ seq:'<path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="1.7"/><circle cx="14" cy="12" r="1.7"/><circle cx="18" cy="18" r="1.7"/>'
  ,help:'<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 3.3 2.2c-.8.4-1 1.1-1 2"/><path d="M12 16.5h.01"/>'
 };
 const ic=(n,s=13)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${s}" height="${s}" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -269,8 +352,32 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='24.0';
+const APP_VERSION='25.13';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
+const SEQ_MIN_DUR_BEATS=1/32;
+function mkSequencerState(o={}){
+  return {
+    enabled:!!o.enabled, tempoBpm:Math.max(20,Math.min(320,+o.tempoBpm||120)),
+    timeSigNum:Math.max(1,Math.min(16,Math.round(+o.timeSigNum||4))),
+    timeSigDen:[1,2,4,8,16].includes(+o.timeSigDen)?+o.timeSigDen:4,
+    bars:Math.max(1,Math.min(128,Math.round(+o.bars||4))),
+    viewMode:'rows',
+    snapDiv:['1/4','1/8','1/16','1/32'].includes(o.snapDiv)?o.snapDiv:'1/16',
+    quantizeRec:o.quantizeRec!==false,
+    tool:['auto','select','move','place','resize','delete'].includes(o.tool)?o.tool:'auto',
+    shelfHeight:Math.max(140,Math.min(700,+o.shelfHeight||240)),
+    playheadBeat:Math.max(0,+o.playheadBeat||0),
+    viewStartBeat:Math.max(0,+o.viewStartBeat||0),
+    viewSpanBeats:Math.max(1,Math.min(128,+o.viewSpanBeats||16)),
+    notes:Array.isArray(o.notes)?o.notes.map(n=>({
+      id:String(n.id||('sn'+Math.random().toString(36).slice(2,8))),
+      rowId:String(n.rowId||''), mult:(+n.mult>0&&isFinite(+n.mult))?+n.mult:1,
+      startBeat:Math.max(0,+n.startBeat||0), durationBeats:Math.max(SEQ_MIN_DUR_BEATS,+n.durationBeats||0.25),
+      velocity:Math.max(0.05,Math.min(1,+n.velocity||1)), selected:!!n.selected
+    })).filter(n=>n.rowId):[]
+  };
+}
+let sequencer=mkSequencerState();
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
 let tabs = [];
@@ -300,7 +407,7 @@ function mkRow(o){ return Object.assign({
   ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
   mute:false, wave:'', partials:null, adsr:{a:null,d:null,s:null,r:null},
-  height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _err:null
+  height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _seqF0Override:null, _err:null
 }, o); }
 function rowTemplateFrom(row){
   const adsr=row.adsr||{};
@@ -1100,7 +1207,7 @@ function envOf(row){
   if(!row||!row.adsr) return g; const o=row.adsr;
   return { a:o.a??g.a, d:o.d??g.d, s:o.s??g.s, r:o.r??g.r };
 }
-function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
+function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   ensureAudio();
   const ex=voices.get(key);
   if(ex){
@@ -1111,7 +1218,9 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
   const env=envOf(row);
   const wv=(row&&row.wave)||synth.wave;
   const amp=Math.max(0,Math.min(1,+velocity||0));
-  const g=actx.createGain(); const t=actx.currentTime, peak=0.25*amp;
+  const g=actx.createGain();
+  const t=Math.max(actx.currentTime,(meta&&meta.startTime>actx.currentTime)?meta.startTime:actx.currentTime);
+  const peak=0.25*amp;
   g.gain.setValueAtTime(0,t);
   g.gain.linearRampToValueAtTime(peak,t+env.a);
   g.gain.setTargetAtTime(peak*env.s,t+env.a,env.d/3);
@@ -1129,26 +1238,69 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
         og.gain.setValueAtTime(p.g*norm, t+env.a);
         og.gain.setTargetAtTime(0.0002, t+env.a, Math.max(.02,p.d)/3);
       }
-      o.connect(og); og.connect(g); o.start(); oscs.push(o);
+      o.connect(og); og.connect(g); o.start(t); oscs.push(o);
     }
   } else {
     const o=actx.createOscillator(); o.type=wv; o.frequency.value=f;
-    o.connect(g); o.start(); oscs.push(o);
+    o.connect(g); o.start(t); oscs.push(o);
   }
-  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder});
-  noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
-  midiNoteOn(key,f,Math.max(1,Math.min(127,Math.round(+midiVelocity||100))));
+  const source=(meta&&meta.source)||'live';
+  voices.set(key,{
+    oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder,source,
+    startTime:t,
+    endTime:(meta&&meta.endTime>t)?meta.endTime:null
+  });
+  if(source!=='sequencer'){
+    noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
+  }
+  const midiValue=Math.max(1,Math.min(127,Math.round(+midiVelocity||100)));
+  let midiTimer=0;
+  if(source!=='sequencer'){
+    midiNoteOn(key,f,midiValue);
+  }
+  if(source!=='sequencer') seqCaptureStart(key,row,padKey,velocity,t);
+  const voice=voices.get(key);
+  if(voice){
+    voice.midiTimer=midiTimer;
+    if(source==='sequencer') scheduleVoiceUiUpdate();
+    if(meta&&meta.endTime>t){
+      const end=Math.max(t,meta.endTime);
+      if(typeof g.gain.cancelAndHoldAtTime==='function') g.gain.cancelAndHoldAtTime(end);
+      else g.gain.cancelScheduledValues(end);
+      g.gain.setValueAtTime(peak*env.s,end);
+      g.gain.exponentialRampToValueAtTime(0.0008,end+env.r);
+      for(const o of oscs) o.stop(end+env.r+0.05);
+      const cleanupDelay=Math.max(0,(end+env.r+.07-actx.currentTime)*1000);
+      const cleanupTimer=setTimeout(()=>{
+        if(voices.get(key)!==voice) return;
+        if(voice.midiTimer) clearTimeout(voice.midiTimer);
+        voices.delete(key);
+        if(!document.hidden) scheduleVoiceUiUpdate();
+      },cleanupDelay);
+      voice.cleanupTimer=cleanupTimer;
+    }
+  }
 }
-function stopVoice(key,silent){
+function stopVoice(key,silent,stopAt=null){
   const v=voices.get(key); if(!v) return;
-  midiNoteOff(key);
-  const env=envOf(v.row), t=actx.currentTime;
-  v.g.gain.cancelScheduledValues(t);
-  v.g.gain.setValueAtTime(v.g.gain.value,t);
+  if(v.cleanupTimer) clearTimeout(v.cleanupTimer);
+  if(v.midiTimer) clearTimeout(v.midiTimer);
+  const midiDelay=Math.max(0,((stopAt??actx.currentTime)-actx.currentTime)*1000);
+  if(v.source!=='sequencer'){
+    if(midiDelay>1) setTimeout(()=>midiNoteOff(key),midiDelay);
+    else midiNoteOff(key);
+  }
+  const env=envOf(v.row), t=Math.max(actx.currentTime,stopAt??actx.currentTime);
+  if(typeof v.g.gain.cancelAndHoldAtTime==='function') v.g.gain.cancelAndHoldAtTime(t);
+  else {
+    v.g.gain.cancelScheduledValues(t);
+    v.g.gain.setValueAtTime(Math.max(.0008,v.g.gain.value),t);
+  }
   v.g.gain.exponentialRampToValueAtTime(0.0008,t+env.r);
   for(const o of v.oscs) o.stop(t+env.r+0.05);
   voices.delete(key);
-  if(!silent){ drawAll(); updateReadout(); }
+  if(v.source!=='sequencer') seqCaptureStop(key,t);
+  if(!silent){ scheduleVoiceUiUpdate(); }
 }
 let shiftSus=false, ledSus=false, sustainOn=false;
 function updateSustain(){
@@ -1325,6 +1477,16 @@ function midiInPlayOff(note,ch){
 let geomQueued=false;
 function scheduleGeom(){ if(geomQueued)return; geomQueued=true;
   requestAnimationFrame(()=>{geomQueued=false;rebuild();}); }
+let voiceUiQueued=false;
+function scheduleVoiceUiUpdate(){
+  if(voiceUiQueued) return;
+  voiceUiQueued=true;
+  requestAnimationFrame(()=>{
+    voiceUiQueued=false;
+    drawAll();
+    updateReadout();
+  });
+}
 
 function nearestNoteStr(f){
   const mf=69+12*Math.log2(f/settings.A4);
@@ -1464,9 +1626,8 @@ function harmonicChordMatch(voicesArr){
     members:best.members
   };
 }
-function detectActiveChord(){
-  if(voices.size<3) return '';
-  const arr=[...voices.entries()].map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
+function detectChordFromArray(arr){
+  if(!arr||arr.length<3) return '';
   const harmonic=harmonicChordMatch(arr);
   if(harmonic) return harmonic;
   const pcs=[...new Set(arr.map(v=>pitchClassOfFreq(v.v.f)))];
@@ -1495,6 +1656,21 @@ function detectActiveChord(){
   const slash=bassPc!==best.rootPc?'/'+PC_SHARP[bassPc]:'';
   const shortName=best.def.symbol?(PC_SHARP[best.rootPc]+best.def.symbol):(PC_SHARP[best.rootPc]+' '+best.def.title);
   return {name:shortName+slash,title:best.def.title,err:best.err,exact:best.err<=1,members:best.members};
+}
+function activeAudioVoices(){
+  const now=actx?actx.currentTime:0;
+  return [...voices.entries()].filter(([key,v])=>{
+    if(v.source==='sequencer'&&v.endTime!=null){
+      return now>=v.startTime-0.005&&now<=v.endTime+0.01;
+    }
+    return true;
+  });
+}
+function detectActiveChord(){
+  const active=activeAudioVoices();
+  if(active.length<3) return '';
+  const arr=active.map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
+  return detectChordFromArray(arr);
 }
 function identifyActiveChord(){
   const chord=detectActiveChord();
@@ -1701,6 +1877,7 @@ function buildViewGeometry(v){
 }
 function rebuild(){
   if(!views.length) views.push(mkView());
+  seqSnapshotCache.clear();
   applyHdrW();
   refreshF0s();
   curYS=yScaleOf();
@@ -1721,6 +1898,9 @@ function rebuild(){
       if(!padChar.get(k).includes(bindLabel(ch))) padChar.get(k).push(bindLabel(ch));
     }
   }
+  sequencer.notes=sequencer.notes.filter(n=>findRow(n.rowId));
+  for(const n of sequencer.notes) seqNormalizeNote(n);
+  seqEnsureView();
   document.getElementById('slBtn').classList.toggle('toggledOn',!settings.slidersHidden);
   document.getElementById('hdrBtn').classList.toggle('toggledOn',!document.body.classList.contains('hideHeaders'));
   document.getElementById('oscBtn').classList.toggle('toggledOn',!!settings.oscOn);
@@ -2154,8 +2334,9 @@ function drawCursorLine(ctx,x,color,alpha,top,bottom){
   ctx.beginPath(); ctx.moveTo(x,top); ctx.lineTo(x,bottom); ctx.stroke();
 }
 function drawChordIntervals(v){
-  if(voices.size<2) return;
-  const pts=[...voices.entries()].map(([key,vv])=>{
+  const active=activeAudioVoices();
+  if(active.length<2) return;
+  const pts=active.map(([key,vv])=>{
     const x=xToPxV(v,Math.log2(vv.f));
     let y=v.rh+18;
     let best=null, bd=Infinity;
@@ -2305,12 +2486,23 @@ function drawView(v){
   const W=v.W,H=v.H,rh=v.rh;
   const ctx=v.ctx;
   ctx.fillStyle='#0a0d12'; ctx.fillRect(0,0,W,H);
-  const actFs=[...voices.values()].map(vv=>vv.logf);
+  const actFs=activeAudioVoices().map(([,vv])=>vv.logf);
   const activeChord=detectActiveChord();
   const activeChordKeys=new Set(activeChord&&Array.isArray(activeChord.members)?activeChord.members:[]);
   const chordFs=(activeChord&&Array.isArray(activeChord.members))
     ?activeChord.members.map(k=>voices.get(k)).filter(Boolean).map(vv=>Math.log2(vv.f))
     :[];
+  const chordExactPadKeys=new Set();
+  for(const [,voice] of activeAudioVoices()){
+    if(!activeChordKeys.has(voice.padKey||'')) continue;
+    const k=(voice.padKey||'');
+    for(let i=0;i<v.pts.length;i++){
+      if(v.pts[i].key!==k) continue;
+      if(Math.abs(v.pts[i].logf-voice.logf)*1200<=EXACT_C){
+        chordExactPadKeys.add(k);
+      }
+    }
+  }
   const actC=new Float32Array(v.pts.length).fill(Infinity);
   const chordC=new Float32Array(v.pts.length).fill(Infinity);
   if(actFs.length){
@@ -2356,7 +2548,7 @@ function drawView(v){
         ctx.fillStyle='rgba(255,255,255,'+a.toFixed(3)+')'; ctx.fill();
       }
     }
-    if(activeChordKeys.has(v.pts[i].key)){
+    if(chordExactPadKeys.has(v.pts[i].key)){
       ctx.fillStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.16)':'rgba(64,230,255,.30)';
       ctx.fill();
       ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
@@ -2374,7 +2566,7 @@ function drawView(v){
     const p=v.pts[i], cm=actC[i];
     if(cm<=EXACT_C){ ctx.strokeStyle='#ffd700'; ctx.lineWidth=2; strokeCell(v,i); }
     else if(settings.haloOn&&cm<=NEAR_C){ ctx.strokeStyle='rgba(255,255,255,.85)'; ctx.lineWidth=1.2; strokeCell(v,i); }
-    if(activeChordKeys.has(p.key)){
+    if(chordExactPadKeys.has(p.key)){
       ctx.strokeStyle=activeChord&&!activeChord.exact?'rgba(64,230,255,.55)':'rgba(64,230,255,.95)';
       ctx.lineWidth=2.6;
       strokeCell(v,i);
@@ -2399,7 +2591,7 @@ function drawView(v){
     }
   }
   if(settings.cursor&&actFs.length){
-    for(const vv of voices.values()){
+    for(const [,vv] of activeAudioVoices()){
       const x=xToPxV(v,vv.logf);
       if(x>=0&&x<=W) drawCursorLine(ctx,x,'rgba(255,215,0,.9)',.9,rh,H);
       if(settings.cursorHarm){
@@ -2464,7 +2656,16 @@ function drawView(v){
     drawPinnedRuler(v);
   }
 }
-function drawAll(){ for(const v of views) drawView(v); }
+let drawAllQueued=false;
+function drawAll(){
+  if(drawAllQueued) return;
+  drawAllQueued=true;
+  requestAnimationFrame(()=>{
+    drawAllQueued=false;
+    for(const v of views) drawView(v);
+    seqDraw();
+  });
+}
 function drawGrid(v){
   const ctx=v.ctx, A4=settings.A4, W=v.W, H=v.H, rh=v.rh;
   const semis=(v.xMax-v.xMin)*12, semiPx=W/Math.max(semis,1e-9);
@@ -2582,8 +2783,9 @@ function resetOscilloscope(){
   }
 }
 function oscAnchorFreq(){
-  if(!voices.size) return null;
-  const arr=[...voices.values()].sort((a,b)=>a.ord-b.ord);
+  const active=activeAudioVoices();
+  if(!active.length) return null;
+  const arr=active.map(([,v])=>v).sort((a,b)=>a.ord-b.ord);
   if(settings.oscTrigger==='first') return arr[0].f;
   if(settings.oscTrigger==='last') return arr[arr.length-1].f;
   if(settings.oscTrigger==='lowest') return Math.min(...arr.map(v=>v.f));
@@ -2827,6 +3029,7 @@ function layoutHeaders(){
     el.classList.toggle('err',!!r._err);
     el.classList.toggle('muted',r.mute);
     el.classList.toggle('tiny', r.height<TINYH);
+    el.style.setProperty('--row-swatch',r.color||'#5aa9e6');
     el._lab.textContent=r.label||r.id;
     el._idv.textContent=r.id;
     el._f0v.textContent = r._err ? ('⚠ '+r._err)
@@ -3007,10 +3210,13 @@ function togglePadVoiceIfSustained(padKey){
 function pressPad(pt,vkey){
   if(togglePadVoiceIfSustained(pt.key)){ scheduleGeom(); return; }
   touchRow(pt.row,pt.f,pt.spawn||'');
-  if(!pt.row.mute) startVoice(vkey,pt.f,pt.row,pt.key);
-  drawAll();
+  if(pt.row.mute){
+    seqCaptureStart(vkey,pt.row,pt.key,1,actx?actx.currentTime:0);
+  } else {
+    startVoice(vkey,pt.f,pt.row,pt.key);
+  }
+  scheduleVoiceUiUpdate();
   scheduleGeom();
-  updateReadout();
 }
 function bindingTargets(b){
   const seq=(Array.isArray(b.seq)&&b.seq.length)?b.seq:[b];
@@ -3028,7 +3234,10 @@ function bindingTargets(b){
   return out;
 }
 function playBinding(baseKey,b,velocity=1,midiVelocity=100){
-  for(const vk of (bindingActive.get(baseKey)||[])) releaseVoice(vk);
+  for(const vk of (bindingActive.get(baseKey)||[])){
+    if(seqState.capture.has(vk)) seqCaptureStop(vk,actx?actx.currentTime:0);
+    releaseVoice(vk);
+  }
   const targets=bindingTargets(b);
   if(!targets.length){ drawAll(); updateReadout(); return; }
   const ids=[];
@@ -3038,14 +3247,18 @@ function playBinding(baseKey,b,velocity=1,midiVelocity=100){
     ids.push(vk);
     if(t.row){
       touchRow(t.row,t.f,t.suffix);
-      if(!t.row.mute) startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult,velocity,midiVelocity);
+      if(t.row.mute) seqCaptureStart(vk,t.row,t.row.id+'|'+t.mult,velocity,actx?actx.currentTime:0);
+      else startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult,velocity,midiVelocity);
     } else startVoice(vk,t.f,null,null,velocity,midiVelocity);
   }
   bindingActive.set(baseKey,ids);
-  drawAll(); scheduleGeom(); updateReadout();
+  scheduleVoiceUiUpdate(); scheduleGeom();
 }
 function releaseBinding(baseKey){
-  for(const vk of (bindingActive.get(baseKey)||[])) releaseVoice(vk);
+  for(const vk of (bindingActive.get(baseKey)||[])){
+    if(seqState.capture.has(vk)) seqCaptureStop(vk,actx?actx.currentTime:0);
+    releaseVoice(vk);
+  }
   bindingActive.delete(baseKey);
 }
 function wireCanvasInput(v){
@@ -3072,7 +3285,7 @@ function wireCanvasInput(v){
     }
     if(spawnArm){ doSpawn(pt,e.shiftKey); return; }
     const vk='v'+(++vseq);
-    pointers.set(e.pointerId,{pad:pt.key,vk,view:v});
+    pointers.set(e.pointerId,{pad:pt.key,vk,view:v,mutedRow:!!pt.row.mute});
     pressPad(pt,vk);
   });
   cvEl.addEventListener('pointermove',e=>{
@@ -3085,8 +3298,19 @@ function wireCanvasInput(v){
     if(k2===rec.pad) return;
     const oldPt=padByKey.get(rec.pad), newPt=vv.pts[i];
     rec.pad=k2;
+    if(rec.mutedRow){
+      seqCaptureStop(rec.vk,actx?actx.currentTime:0);
+      stopVoice(rec.vk,true);
+      rec.vk='v'+(++vseq);
+      rec.mutedRow=!!newPt.row.mute;
+      pressPad(newPt,rec.vk);
+      return;
+    }
     if(oldPt && Math.abs(newPt.logf-oldPt.logf)<TOL_F){
       touchRow(newPt.row,newPt.f,newPt.spawn||''); scheduleGeom(); drawAll(); return;
+    }
+    if(rec.mutedRow){
+      seqCaptureStop(rec.vk,actx?actx.currentTime:0);
     }
     stopVoice(rec.vk,true);
     rec.vk='v'+(++vseq);
@@ -3096,7 +3320,9 @@ function wireCanvasInput(v){
     const rec=pointers.get(e.pointerId);
     if(!rec) return;
     pointers.delete(e.pointerId);
-    releaseVoice(rec.vk);
+    if(rec.mutedRow){
+      seqCaptureStop(rec.vk,actx?actx.currentTime:0);
+    } else releaseVoice(rec.vk);
   };
   cvEl.addEventListener('pointerup',endP);
   cvEl.addEventListener('pointercancel',endP);
@@ -3145,6 +3371,18 @@ function refreshArmUI(){
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,textarea,select')) return;
   if(modalBack.classList.contains('open')){ if(e.key==='Escape') closeModal(); return; }
+  if(sequencer.enabled&&(e.key==='Delete'||e.key==='Backspace')){
+    if(seqSelectedNotes().length){
+      e.preventDefault();
+      seqDeleteSelected();
+      return;
+    }
+  }
+  if(sequencer.enabled&&e.code==='Space'&&!assignMode){
+    e.preventDefault();
+    seqTogglePlayback();
+    return;
+  }
   if(e.key==='Shift'){
     if(assignMode){ pendingShift=true; if(pendingPad) drawAll(); }
     else { shiftSus=true; updateSustain(); }
@@ -3255,6 +3493,7 @@ function closeTab(t){
 
 /* ================= toolbar ================= */
 const spawnBtn=document.getElementById('spawnBtn'), assignBtn=document.getElementById('assignBtn');
+const seqBtn=document.getElementById('seqBtn');
 const newBtn=document.getElementById('newBtn'), saveBtn=document.getElementById('saveBtn'),
       loadBtn=document.getElementById('loadBtn'), shareBtn=document.getElementById('shareBtn'),
       sn=document.getElementById('saveName');
@@ -3287,6 +3526,7 @@ document.getElementById('slBtn').onclick=()=>{
   document.getElementById('slBtn').classList.toggle('toggledOn',!settings.slidersHidden);
   rebuild();
 };
+seqBtn.onclick=()=>{ seqSetEnabled(!sequencer.enabled); scheduleAutosave(); scheduleGeom(); };
 document.getElementById('oscBtn').onclick=()=>{
   setOscilloscopeEnabled(!settings.oscOn);
 };
@@ -3342,7 +3582,7 @@ document.getElementById('hdrResize').addEventListener('pointerdown',e=>{
 function hint(t){ document.getElementById('hint').textContent =
   t||'Slide on pads to play · Shift = sustain · Assign binds letter keys AND MIDI notes · Muted rows still retune their followers'; }
 function updateReadout(){
-  const fs=[...voices.values()].map(v=>fmtHz(v.f));
+  const fs=activeAudioVoices().map(([,v])=>fmtHz(v.f));
   document.getElementById('readout').textContent = fs.length? fs.join(' · ')+' Hz' : '';
   document.getElementById('interval').innerHTML = intervalText();
 }
@@ -3416,6 +3656,955 @@ vthumb.addEventListener('pointerdown',dragWindow(e=>{
   view.yScroll=fr*maxS; scheduleGeom();
 }));
 
+/* ================= sequencer ================= */
+const seqShelf=document.getElementById('seqShelf');
+const seqCanvas=document.getElementById('seqCanvas');
+const seqMeta=document.getElementById('seqMeta');
+const seqScrollTrack=document.getElementById('seqScrollTrack');
+const seqScrollSel=document.getElementById('seqScrollSel');
+const seqScrollTh1=document.getElementById('seqScrollTh1');
+const seqScrollTh2=document.getElementById('seqScrollTh2');
+const seqBpm=document.getElementById('seqBpm');
+const seqBars=document.getElementById('seqBars');
+const seqSnapSel=document.getElementById('seqSnap');
+const seqQuantizeRec=document.getElementById('seqQuantizeRec');
+const seqPlayBtn=document.getElementById('seqPlay');
+const seqStopBtn=document.getElementById('seqStop');
+const seqRewindBtn=document.getElementById('seqRewind');
+const seqRecBtn=document.getElementById('seqRec');
+const seqLoopMeta=document.getElementById('seqLoopMeta');
+const seqViewport=document.getElementById('seqViewport');
+const seqVTrack=document.getElementById('seqVTrack');
+const seqVThumb=document.getElementById('seqVThumb');
+const seqResize=document.getElementById('seqResize');
+const seqToolButtons=[...document.querySelectorAll('#seqToolBtns button')];
+document.getElementById('seqToolAuto').innerHTML=ic('plus',12);
+document.getElementById('seqToolSelect').innerHTML=ic('selectBox',12);
+document.getElementById('seqToolMove').innerHTML=ic('move',12);
+document.getElementById('seqToolPlace').innerHTML=ic('place',12);
+document.getElementById('seqToolResize').innerHTML=ic('resize',12);
+document.getElementById('seqToolDelete').innerHTML=ic('trash',12);
+seqRewindBtn.innerHTML=ic('rewind',12);
+document.getElementById('seqPanLeft').innerHTML=ic('chevsL',12);
+document.getElementById('seqPanRight').innerHTML=ic('chevsR',12);
+document.getElementById('seqZoomOut').innerHTML=ic('zoomOut',12);
+document.getElementById('seqZoomIn').innerHTML=ic('zoomIn',12);
+const seqState={
+  playing:false,startCtx:0,startBeat:0,nextBeat:0,scheduler:0,
+  timers:new Set(), capture:new Map(), recordArmed:false, stopArmed:false, liveSnapshotBeat:-1
+};
+const seqUi={gutter:136,drag:null,lastW:0,lastH:0,lastHit:null,rowLayout:[],noteSlots:new Map(),selectBox:null};
+const seqSnapshotCache=new Map();
+let seqId=1;
+function seqTotalBeats(){ return Math.max(1,sequencer.bars*sequencer.timeSigNum); }
+function seqSnapStep(){
+  const m={'1/4':1,'1/8':0.5,'1/16':0.25,'1/32':0.125};
+  return m[sequencer.snapDiv]||0.25;
+}
+function seqRoundToSnap(beat){ const s=seqSnapStep(); return Math.round(beat/s)*s; }
+function seqClamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function seqRows(){ return allRows(); }
+function seqRowByLane(lane){ const rows=seqRows(); return rows[Math.max(0,Math.min(rows.length-1,lane))]||null; }
+function seqNoteFreq(n){
+  return seqSnapshotNoteFreq(n.startBeat,n);
+}
+function seqSnapshotRowF0(rowId,state,stack=[]){
+  if(stack.includes(rowId)) return (state.rows.get(rowId)?.f0||0)||(findRow(rowId)?._f0||0);
+  const row=findRow(rowId);
+  if(!row) return 0;
+  if(!row._astSrc||row._astSrc!==row.expr){
+    try{ row._ast=parseExpr(row.expr); row._astSrc=row.expr; }catch(e){ return state.rows.get(rowId)?.f0||0; }
+  }
+  let value=0;
+  try{
+    value=evalAST(row._ast,name=>{
+      const ref=findRow(name);
+      if(ref){
+        const st=state.rows.get(ref.id);
+        if(st&&st.lastBeat!=null&&st.lastFreq>0) return st.lastFreq;
+        return seqSnapshotRowF0(ref.id,state,stack.concat(rowId));
+      }
+      const members=allRows().filter(r=>r._groups&&r._groups.has(name));
+      if(members.length){
+        let best=null;
+        for(const member of members){
+          const st=state.rows.get(member.id);
+          if(st&&st.lastBeat!=null&&(best==null||st.lastBeat>best.lastBeat)) best=st;
+        }
+        if(best&&best.lastFreq>0) return best.lastFreq;
+        for(const member of members){
+          const f=seqSnapshotRowF0(member.id,state,stack.concat(rowId));
+          if(f>0) return f;
+        }
+      }
+      return findRow(name)?._f0||0;
+    });
+  }catch(e){
+    value=state.rows.get(rowId)?.f0||row._f0||0;
+  }
+  return value>0&&isFinite(value)?value:0;
+}
+function seqSnapshotForBeat(beat){
+  const total=seqTotalBeats();
+  const b=seqPlayheadMod(Math.max(0,+beat||0));
+  const key=b.toFixed(6);
+  if(seqSnapshotCache.has(key)) return seqSnapshotCache.get(key);
+  const state={rows:new Map()};
+  for(const row of allRows()){
+    state.rows.set(row.id,{
+      rowId:row.id,
+      f0:row._f0>0?row._f0:440,
+      lastFreq:null,
+      lastBeat:null,
+      lastExpr:null
+    });
+  }
+  for(const row of allRows()){
+    const st=state.rows.get(row.id);
+    st.f0=seqSnapshotRowF0(row.id,state);
+  }
+  const events=sequencer.notes
+    .filter(n=>n.startBeat<=b+1e-9)
+    .slice()
+    .sort((a,c)=>a.startBeat-c.startBeat||a.id.localeCompare(c.id));
+  for(const n of events){
+    const st=state.rows.get(n.rowId);
+    if(!st) continue;
+    const f=st.f0*n.mult;
+    if(!(f>0)) continue;
+    st.lastFreq=f;
+    st.lastBeat=n.startBeat;
+    st.lastExpr=n.rowId+'*'+fmtNum(n.mult);
+    for(const row of allRows()){
+      const rs=state.rows.get(row.id);
+      rs.f0=seqSnapshotRowF0(row.id,state);
+    }
+  }
+  seqSnapshotCache.set(key,state);
+  if(seqSnapshotCache.size>512){
+    const first=seqSnapshotCache.keys().next().value;
+    seqSnapshotCache.delete(first);
+  }
+  return state;
+}
+function seqSnapshotNoteFreq(beat,n){
+  const state=seqSnapshotForBeat(beat);
+  const st=state.rows.get(n.rowId);
+  return st&&st.f0>0&&n.mult>0?st.f0*n.mult:null;
+}
+function seqApplyLiveSnapshot(beat){
+  const key=Math.round(seqPlayheadMod(beat)*100)/100;
+  if(seqState.liveSnapshotBeat===key) return;
+  seqState.liveSnapshotBeat=key;
+  const state=seqSnapshotForBeat(key);
+  let changed=false;
+  for(const row of allRows()){
+    const st=state.rows.get(row.id);
+    const lastFreq=st&&st.lastFreq>0?st.lastFreq:null;
+    if(row.lastFreq!==lastFreq){
+      row.lastFreq=lastFreq;
+      row._lt=lastFreq?++playTick:row._lt;
+      changed=true;
+    }
+  }
+  refreshF0s();
+  if(changed) rebuild();
+  scheduleVoiceUiUpdate();
+}
+function seqNormalizeNote(n){
+  n.startBeat=seqClamp(n.startBeat,0,seqTotalBeats()-SEQ_MIN_DUR_BEATS);
+  n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,Math.min(seqTotalBeats(),n.durationBeats));
+  if(n.startBeat+n.durationBeats>seqTotalBeats()) n.durationBeats=seqTotalBeats()-n.startBeat;
+  if(n.durationBeats<SEQ_MIN_DUR_BEATS) n.durationBeats=SEQ_MIN_DUR_BEATS;
+  seqSnapshotCache.clear();
+}
+function seqEnsureView(){
+  const total=seqTotalBeats();
+  sequencer.playheadBeat=seqClamp(sequencer.playheadBeat,0,total);
+  sequencer.viewSpanBeats=seqClamp(sequencer.viewSpanBeats,1,total);
+  const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat,0,maxStart);
+}
+function seqSelectOnly(id){
+  sequencer.notes.forEach(n=>n.selected=(n.id===id));
+}
+function seqClearSelection(){ sequencer.notes.forEach(n=>n.selected=false); }
+function seqSelectedNotes(){ return sequencer.notes.filter(n=>n.selected); }
+function seqDeleteSelected(){
+  const before=sequencer.notes.length;
+  sequencer.notes=sequencer.notes.filter(n=>!n.selected);
+  if(sequencer.notes.length!==before){ seqSnapshotCache.clear(); scheduleAutosave(); seqDraw(); }
+}
+function seqEnsurePlayheadVisible(){
+  seqEnsureView();
+  if(seqState.playing){
+    const centered=sequencer.playheadBeat-sequencer.viewSpanBeats/2;
+    sequencer.viewStartBeat=seqClamp(centered,0,Math.max(0,seqTotalBeats()-sequencer.viewSpanBeats));
+  }
+  if(sequencer.playheadBeat<sequencer.viewStartBeat) sequencer.viewStartBeat=sequencer.playheadBeat;
+  if(sequencer.playheadBeat>sequencer.viewStartBeat+sequencer.viewSpanBeats){
+    sequencer.viewStartBeat=sequencer.playheadBeat-sequencer.viewSpanBeats;
+  }
+  seqEnsureView();
+}
+function seqNowBeat(ctxNow=null){
+  if(!seqState.playing||!actx) return sequencer.playheadBeat;
+  const t=(ctxNow==null?actx.currentTime:ctxNow)-seqState.startCtx;
+  return seqState.startBeat + (t*sequencer.tempoBpm/60);
+}
+function seqPlayheadMod(beat){
+  const total=seqTotalBeats();
+  let b=beat%total;
+  if(b<0) b+=total;
+  return b;
+}
+function seqApplyQuantize(targets=null){
+  const list=(targets&&targets.length)?targets:sequencer.notes;
+  const snap=seqSnapStep();
+  for(const n of list){
+    n.startBeat=Math.max(0,Math.round(n.startBeat/snap)*snap);
+    n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,Math.round(n.durationBeats/snap)*snap);
+    seqNormalizeNote(n);
+  }
+  seqSnapshotCache.clear();
+  seqDraw();
+}
+function seqAddNote(note){
+  const n={
+    id:'sn'+(seqId++), rowId:note.rowId, mult:Math.max(1e-6,+note.mult||1),
+    startBeat:Math.max(0,+note.startBeat||0),
+    durationBeats:Math.max(SEQ_MIN_DUR_BEATS,+note.durationBeats||0.25),
+    velocity:Math.max(0.05,Math.min(1,+note.velocity||1)),
+    selected:!!note.selected
+  };
+  seqNormalizeNote(n);
+  sequencer.notes.push(n);
+  return n;
+}
+function seqStopPlayback(resetPlayhead=false){
+  seqState.playing=false;
+  if(seqState.scheduler){ clearInterval(seqState.scheduler); seqState.scheduler=0; }
+  for(const t of seqState.timers) clearTimeout(t);
+  seqState.timers.clear();
+  for(const k of [...voices.keys()]) if(k.startsWith('sq:')) stopVoice(k,true);
+  if(resetPlayhead) sequencer.playheadBeat=0;
+  seqPlayBtn.classList.remove('on');
+  scheduleVoiceUiUpdate();
+  seqDraw();
+}
+function seqTriggerNote(note,when,startAbsBeat){
+  if(!seqState.playing) return;
+  const row=findRow(note.rowId);
+  if(!row||!row._f0) return;
+  const snapshotBeat=seqPlayheadMod(startAbsBeat);
+  const f=seqSnapshotNoteFreq(snapshotBeat,note)||row._f0*note.mult;
+  const vk='sq:'+note.id+':'+Math.round(startAbsBeat*1000);
+  if(!row.mute){
+    startVoice(vk,f,row,row.id+'|'+note.mult,note.velocity,Math.round(note.velocity*127),{
+      source:'sequencer',
+      startTime:when,
+      endTime:when+note.durationBeats*60/sequencer.tempoBpm
+    });
+  }
+  const now=actx?actx.currentTime:0;
+  const retuneDelay=Math.max(0,(when-now)*1000);
+  const retuneTimer=setTimeout(()=>{
+    if(!seqState.playing) return;
+    const liveRow=findRow(note.rowId);
+    if(!liveRow) return;
+    const liveF=seqSnapshotNoteFreq(seqPlayheadMod(startAbsBeat),note)||liveRow._f0*note.mult;
+    touchRow(liveRow,liveF,'*'+fmtNum(note.mult));
+    refreshF0s();
+    rebuild();
+    scheduleVoiceUiUpdate();
+  },retuneDelay);
+  seqState.timers.add(retuneTimer);
+}
+function seqScheduleWindow(fromAbs,toAbs){
+  const total=seqTotalBeats();
+  const queue=[];
+  for(const note of sequencer.notes){
+    const base=seqClamp(note.startBeat,0,total-SEQ_MIN_DUR_BEATS);
+    const n0=Math.floor((fromAbs-base)/total)-1;
+    for(let n=n0;n<n0+4;n++){
+      const startAbs=base+n*total;
+      if(startAbs<fromAbs-1e-9||startAbs>=toAbs-1e-9) continue;
+      const when=seqState.startCtx + (startAbs-seqState.startBeat)*60/sequencer.tempoBpm;
+      queue.push({note,when,startAbs});
+    }
+  }
+  queue.sort((a,b)=>a.when-b.when||a.note.startBeat-b.note.startBeat||a.note.id.localeCompare(b.note.id));
+  for(const item of queue){
+    seqTriggerNote(item.note,item.when,item.startAbs);
+  }
+}
+function seqTick(){
+  if(!seqState.playing||!actx) return;
+  const lookAhead=0.16;
+  const now=actx.currentTime;
+  let purged=false;
+  for(const [key,v] of [...voices]){
+    if(v.source==='sequencer'&&v.endTime!=null&&now>v.endTime+0.02){
+      voices.delete(key);
+      purged=true;
+    }
+  }
+  if(purged) scheduleVoiceUiUpdate();
+  const from=seqState.nextBeat;
+  const to=seqNowBeat(now+lookAhead);
+  seqScheduleWindow(from,to);
+  seqState.nextBeat=to;
+  sequencer.playheadBeat=seqPlayheadMod(seqNowBeat(now));
+  seqApplyLiveSnapshot(sequencer.playheadBeat);
+  scheduleVoiceUiUpdate();
+  seqEnsurePlayheadVisible();
+  seqDraw();
+}
+function seqStartPlayback(){
+  ensureAudio();
+  seqEnsureView();
+  const now=actx.currentTime;
+  seqState.playing=true;
+  seqState.startCtx=now;
+  seqState.startBeat=sequencer.playheadBeat;
+  seqState.nextBeat=seqState.startBeat;
+  seqState.stopArmed=false;
+  seqPlayBtn.classList.add('on');
+  seqTick();
+  if(seqState.scheduler) clearInterval(seqState.scheduler);
+  seqState.scheduler=setInterval(seqTick,25);
+}
+function seqTogglePlayback(){
+  if(seqState.playing) seqStopPlayback(false);
+  else seqStartPlayback();
+}
+function seqSeekToBeat(beat){
+  const target=seqClamp(seqPlayheadMod(beat),0,seqTotalBeats());
+  sequencer.playheadBeat=target;
+  seqApplyLiveSnapshot(target);
+  if(seqState.playing&&actx){
+    seqState.startCtx=actx.currentTime;
+    seqState.startBeat=target;
+    seqState.nextBeat=target;
+  }
+  seqEnsurePlayheadVisible();
+  seqDraw();
+}
+function seqCaptureStart(key,row,padKey,velocity=1,eventTime=null){
+  if(!seqState.recordArmed||!row||!padKey) return;
+  const m=String(padKey).match(/^(.+)\|(.+)$/);
+  if(!m) return;
+  if(!seqState.playing) seqStartPlayback();
+  const eventAt=Math.max(seqState.startCtx,actx.currentTime,eventTime??actx.currentTime);
+  const total=seqTotalBeats();
+  const rawAbsBeat=seqNowBeat(eventAt);
+  let beat=seqPlayheadMod(rawAbsBeat);
+  if(sequencer.quantizeRec) beat=seqRoundToSnap(beat);
+  if(beat>=total-1e-9) beat=0;
+  const quantizedAbs=sequencer.quantizeRec
+    ? rawAbsBeat+((beat===0&&seqPlayheadMod(rawAbsBeat)>total/2)?total-seqPlayheadMod(rawAbsBeat):beat-seqPlayheadMod(rawAbsBeat))
+    : rawAbsBeat;
+  seqState.capture.set(key,{rowId:row.id,mult:Math.max(1e-6,+m[2]||1),startBeat:beat,startAbsBeat:quantizedAbs,velocity});
+  const maxStart=Math.max(0,total-SEQ_MIN_DUR_BEATS);
+  if(beat>maxStart) seqState.capture.get(key).startBeat=maxStart;
+}
+function seqCaptureStop(key,eventTime=null){
+  const st=seqState.capture.get(key);
+  if(!st) return;
+  seqState.capture.delete(key);
+  const total=seqTotalBeats();
+  const endAbs=seqNowBeat(Math.max(actx.currentTime,eventTime??actx.currentTime));
+  let dur=Math.max(SEQ_MIN_DUR_BEATS,endAbs-st.startAbsBeat);
+  if(sequencer.quantizeRec){
+    const q=seqSnapStep();
+    dur=Math.max(q,Math.round(dur/q)*q);
+  }
+  const firstDur=Math.min(dur,total-st.startBeat);
+  seqAddNote({rowId:st.rowId,mult:st.mult,startBeat:st.startBeat,durationBeats:firstDur,velocity:st.velocity,selected:false});
+  const remaining=dur-firstDur;
+  if(remaining>SEQ_MIN_DUR_BEATS){
+    seqAddNote({rowId:st.rowId,mult:st.mult,startBeat:0,durationBeats:Math.min(total,remaining),velocity:st.velocity,selected:false});
+  }
+  scheduleAutosave();
+  seqDraw();
+}
+function seqDisarmRecording(){
+  if(actx&&seqState.playing){
+    const at=actx.currentTime;
+    for(const key of [...seqState.capture.keys()]) seqCaptureStop(key,at);
+  }
+  seqState.capture.clear();
+  seqState.recordArmed=false;
+  seqSyncControls();
+}
+function seqChordFromNotes(notes,beat=null){
+  const arr=notes.map(n=>{
+    const f=seqSnapshotNoteFreq(beat==null?n.startBeat:beat,n);
+    return f?{key:n.id,v:{f,padKey:n.id}}:null;
+  }).filter(Boolean).sort((a,b)=>a.v.f-b.v.f);
+  return detectChordFromArray(arr);
+}
+function seqUpdateVScroll(){
+  if(!seqVTrack||!seqVThumb||!seqViewport) return;
+  const vis=seqViewport.clientHeight;
+  const content=seqCanvas.clientHeight||seqCanvas.offsetHeight||vis;
+  const maxScroll=Math.max(0,content-vis);
+  if(maxScroll<=0){
+    seqVTrack.style.display='none';
+    seqVThumb.style.height='0';
+    return;
+  }
+  seqVTrack.style.display='block';
+  const th=Math.max(24,vis*vis/Math.max(content,1));
+  const top=(seqViewport.scrollTop/maxScroll)*(vis-th);
+  seqVThumb.style.height=th+'px';
+  seqVThumb.style.top=top+'px';
+}
+seqViewport.addEventListener('scroll',seqUpdateVScroll);
+seqVThumb.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  const y0=e.clientY;
+  const scroll0=seqViewport.scrollTop;
+  const vis=seqViewport.clientHeight;
+  const content=seqCanvas.clientHeight||seqCanvas.offsetHeight||vis;
+  const maxScroll=Math.max(0,content-vis);
+  const th=Math.max(24,vis*vis/Math.max(content,1));
+  const move=ev=>{
+    const trackMax=Math.max(1,vis-th);
+    const dy=ev.clientY-y0;
+    seqViewport.scrollTop=Math.max(0,Math.min(maxScroll,scroll0+dy/maxScrollTrack(trackMax)*maxScroll));
+  };
+  const finish=()=>{
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',finish);
+    window.removeEventListener('pointercancel',finish);
+  };
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',finish);
+  window.addEventListener('pointercancel',finish);
+});
+function maxScrollTrack(v){ return v>0?v:1; }
+function seqComputeRowLayout(){
+  const minLaneH=26, slotH=18;
+  const rows=seqRows();
+  const slots=new Map();
+  let top=0;
+  const out=[];
+  for(const row of rows){
+    const notes=sequencer.notes.filter(n=>n.rowId===row.id).sort((a,b)=>a.startBeat-b.startBeat||a.durationBeats-b.durationBeats||a.id.localeCompare(b.id));
+    const laneEnds=[];
+    for(const note of notes){
+      let slot=laneEnds.findIndex(end=>end<=note.startBeat+1e-9);
+      if(slot<0){ slot=laneEnds.length; laneEnds.push(note.startBeat+note.durationBeats); }
+      else laneEnds[slot]=note.startBeat+note.durationBeats;
+      slots.set(note.id,slot);
+    }
+    const stackCount=Math.max(1,laneEnds.length);
+    const height=Math.max(minLaneH,6+stackCount*slotH);
+    out.push({row,top,height,stackCount,slotH});
+    top+=height;
+  }
+  seqUi.rowLayout=out;
+  seqUi.noteSlots=slots;
+  return Math.max(120,top);
+}
+function seqRowLayoutById(id){
+  return seqUi.rowLayout.find(x=>x.row&&x.row.id===id)||seqUi.rowLayout[0]||null;
+}
+function seqDraw(){
+  if(!seqCanvas) return;
+  seqEnsureView();
+  const contentH=seqComputeRowLayout();
+  if(seqCanvas.style.height!==contentH+'px') seqCanvas.style.height=contentH+'px';
+  const w=seqCanvas.clientWidth||seqViewport.clientWidth||1, h=contentH;
+  const dpr=window.devicePixelRatio||1;
+  if(seqCanvas.width!==Math.round(w*dpr)||seqCanvas.height!==Math.round(h*dpr)){
+    seqCanvas.width=Math.round(w*dpr); seqCanvas.height=Math.round(h*dpr);
+  }
+  seqUi.lastW=w; seqUi.lastH=h;
+  const ctx=seqCanvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#0b111a'; ctx.fillRect(0,0,w,h);
+  const total=seqTotalBeats();
+  const x0=seqUi.gutter, x1=w-6, laneW=Math.max(1,x1-x0);
+  const b0=sequencer.viewStartBeat, b1=sequencer.viewStartBeat+sequencer.viewSpanBeats;
+  const beatToX=b=>x0+(b-b0)/(b1-b0)*laneW;
+  const snap=seqSnapStep();
+  for(let bi=Math.floor(b0/snap); bi<=Math.ceil(b1/snap); bi++){
+    const b=bi*snap;
+    const x=beatToX(b);
+    const major=Math.abs((b%1+1)%1)<1e-6;
+    ctx.strokeStyle=major?'rgba(130,152,188,.42)':'rgba(80,98,128,.22)';
+    ctx.lineWidth=major?1.2:1;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0,0,Math.max(0,x1-x0),h);
+  ctx.clip();
+  const beatsPerBar=sequencer.timeSigNum;
+  const barCount=sequencer.bars;
+  for(let bar=0;bar<=barCount;bar++){
+    const beat=bar*beatsPerBar;
+    if(beat<b0-1e-9||beat>b1+1e-9) continue;
+    const x=beatToX(beat);
+    const isLoopEnd=bar===barCount;
+    ctx.strokeStyle=isLoopEnd?'rgba(255,160,40,.95)':'rgba(255,255,255,.16)';
+    ctx.lineWidth=isLoopEnd?2:1;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+    if(!isLoopEnd){
+      const next=beatToX(Math.min(total,(bar+1)*beatsPerBar));
+      const cx=(x+next)/2;
+      ctx.fillStyle=bar%2?'rgba(180,194,214,.72)':'rgba(220,228,238,.82)';
+      ctx.font='600 9px monospace';
+      ctx.textAlign='center'; ctx.textBaseline='top';
+      ctx.fillText('BAR '+(bar+1),cx,2);
+    }
+  }
+  const loopEndX=beatToX(seqTotalBeats());
+  if(loopEndX>=x0&&loopEndX<=x1){
+    ctx.fillStyle='rgba(255,160,40,.95)';
+    ctx.font='600 9px monospace';
+    ctx.textAlign='right'; ctx.textBaseline='top';
+    ctx.fillText('LOOP END',Math.min(x1-2,loopEndX-4),12);
+  }
+  ctx.restore();
+  for(let i=0;i<seqUi.rowLayout.length;i++){
+    const layout=seqUi.rowLayout[i];
+    const y=layout.top, laneH=layout.height, row=layout.row;
+    ctx.fillStyle=i%2?'rgba(20,29,42,.35)':'rgba(17,25,36,.48)';
+    ctx.fillRect(0,y,x0,laneH);
+    if(row){
+      ctx.fillStyle=row.color||'#5aa9e6';
+      ctx.fillRect(0,y+1,4,Math.max(1,laneH-2));
+      ctx.fillStyle='#b8c5d9';
+      ctx.font='600 11px system-ui';
+      ctx.textAlign='left'; ctx.textBaseline='middle';
+      ctx.fillText(row.label||row.id,8,y+laneH/2);
+    }
+    ctx.strokeStyle='rgba(75,94,121,.32)';
+    ctx.beginPath(); ctx.moveTo(0,y+.5); ctx.lineTo(w,y+.5); ctx.stroke();
+  }
+  seqUi.lastHit=[];
+  for(const n of sequencer.notes){
+    const layout=seqRowLayoutById(n.rowId);
+    if(!layout) continue;
+    const slot=seqUi.noteSlots.get(n.id)||0;
+    const y=layout.top+3+slot*layout.slotH;
+    const hh=Math.max(8,layout.slotH-3);
+    const x=beatToX(n.startBeat);
+    const xEnd=beatToX(n.startBeat+n.durationBeats);
+    if(xEnd<x0||x>x1) continue;
+    const f=seqNoteFreq(n)||440;
+    const hue=((Math.log2(f)%1+1)%1)*360;
+    const nx=Math.max(x0,Math.min(x1,x));
+    const nxEnd=Math.max(nx+3,Math.min(x1,xEnd));
+    ctx.fillStyle=`hsl(${hue.toFixed(1)} 65% 58% / 0.88)`;
+    ctx.fillRect(nx,y,nxEnd-nx,hh);
+    ctx.strokeStyle=n.selected?'#ffe39e':'rgba(10,16,24,.75)';
+    ctx.lineWidth=n.selected?2:1;
+    ctx.strokeRect(nx+.5,y+.5,Math.max(2,nxEnd-nx)-1,hh-1);
+    seqUi.lastHit.push({n,x:nx,xEnd:nxEnd,y,yEnd:y+hh});
+  }
+  const chordTags=[];
+  const chordProbeBeats=new Set([b0]);
+  for(const n of sequencer.notes) if(n.startBeat>=b0&&n.startBeat<=b1) chordProbeBeats.add(n.startBeat);
+  for(const b of [...chordProbeBeats].sort((a,b)=>a-b)){
+    const active=sequencer.notes.filter(o=>o.startBeat<=b+1e-6&&(o.startBeat+o.durationBeats)>=b+1e-6);
+    const ch=seqChordFromNotes(active,b);
+    if(ch){
+      const anchor=Math.max(...active.map(o=>o.startBeat));
+      chordTags.push({beat:anchor,name:ch.name,members:new Set(ch.members)});
+    }
+  }
+  const seen=new Set();
+  let ty=14;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0,0,Math.max(0,x1-x0),h);
+  ctx.clip();
+  for(const t of chordTags){
+    const key=t.beat.toFixed(4)+'|'+t.name;
+    if(seen.has(key)) continue;
+    seen.add(key);
+    const txt=t.name;
+    ctx.font='10px monospace';
+    const tw=Math.max(42,ctx.measureText(txt).width+12);
+    const ideal=beatToX(t.beat)-tw/2;
+    const tx=tw<=x1-x0?Math.max(x0+2,Math.min(x1-tw-2,ideal)):x0+2;
+    if(tx+tw<x0||tx>x1) continue;
+    ctx.fillStyle='rgba(10,16,22,.86)';
+    ctx.fillRect(tx,ty,tw,14);
+    ctx.strokeStyle='rgba(79,209,224,.8)'; ctx.strokeRect(tx+.5,ty+.5,tw-1,13);
+    ctx.fillStyle='rgba(145,233,247,.96)';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(txt,tx+tw/2,ty+7);
+    ty=ty>24?12:26;
+  }
+  ctx.restore();
+  const ph=beatToX(sequencer.playheadBeat);
+  ctx.strokeStyle='rgba(255,160,40,.95)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(ph,0); ctx.lineTo(ph,h); ctx.stroke();
+  ctx.fillStyle='rgba(255,160,40,.95)';
+  ctx.beginPath(); ctx.moveTo(ph-5,0); ctx.lineTo(ph+5,0); ctx.lineTo(ph,7); ctx.closePath(); ctx.fill();
+  const sel=seqSelectedNotes();
+  let chordTxt='';
+  if(sel.length>=3){
+    const ch=seqChordFromNotes(sel,sequencer.playheadBeat);
+    if(ch) chordTxt=' · sel: '+ch.name+(ch.exact?'':' ~'+ch.err.toFixed(1)+'c');
+  }
+  seqMeta.textContent=`${sequencer.notes.length} notes · ${sequencer.timeSigNum}/${sequencer.timeSigDen} · ${sequencer.tempoBpm} BPM${seqState.playing?' · ▶':''}${seqState.recordArmed?' · REC':''}${chordTxt}`;
+  const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
+  seqUpdateScrollBar();
+  seqUpdateVScroll();
+  if(seqUi.selectBox){
+    const b=seqUi.selectBox;
+    ctx.save();
+    ctx.fillStyle='rgba(79,209,224,.12)';
+    ctx.strokeStyle='rgba(79,209,224,.85)';
+    ctx.setLineDash([4,3]);
+    ctx.fillRect(Math.min(b.x0,b.x1),Math.min(b.y0,b.y1),Math.abs(b.x1-b.x0),Math.abs(b.y1-b.y0));
+    ctx.strokeRect(Math.min(b.x0,b.x1)+.5,Math.min(b.y0,b.y1)+.5,Math.abs(b.x1-b.x0),Math.abs(b.y1-b.y0));
+    ctx.restore();
+  }
+}
+function seqHitTest(px,py){
+  for(let i=seqUi.lastHit.length-1;i>=0;i--){
+    const h=seqUi.lastHit[i];
+    if(px<h.x||px>h.xEnd||py<h.y||py>h.yEnd) continue;
+    const edge=Math.min(Math.abs(px-h.x),Math.abs(px-h.xEnd));
+    const mode=edge<=6?(Math.abs(px-h.x)<=Math.abs(px-h.xEnd)?'resizeL':'resizeR'):'move';
+    return {note:h.n,mode};
+  }
+  return null;
+}
+function seqCanvasBeatFromX(x){
+  const x0=seqUi.gutter, x1=Math.max(x0+1,seqUi.lastW-6);
+  const fr=(seqClamp(x,x0,x1)-x0)/(x1-x0);
+  return sequencer.viewStartBeat + fr*sequencer.viewSpanBeats;
+}
+function seqLaneFromY(y){
+  const rows=seqRows();
+  const hit=seqUi.rowLayout.findIndex(layout=>y>=layout.top&&y<layout.top+layout.height);
+  return Math.max(0,Math.min(rows.length-1,hit<0?rows.length-1:hit));
+}
+function seqSyncControls(){
+  seqBpm.value=String(sequencer.tempoBpm);
+  seqBars.value=String(sequencer.bars);
+  seqSnapSel.value=sequencer.snapDiv;
+  seqQuantizeRec.checked=sequencer.quantizeRec;
+  seqRecBtn.classList.toggle('on',seqState.recordArmed);
+  seqToolButtons.forEach(b=>b.classList.toggle('on',b.id==='seqTool'+sequencer.tool[0].toUpperCase()+sequencer.tool.slice(1)));
+  seqShelf.style.height=sequencer.shelfHeight+'px';
+  if(seqLoopMeta){
+    seqLoopMeta.textContent=`${sequencer.timeSigNum}/${sequencer.timeSigDen} · ${sequencer.bars} bars · ${seqTotalBeats()} beats`;
+  }
+}
+function seqSetEnabled(on){
+  if(!on&&sequencer.enabled){
+    seqDisarmRecording();
+    seqStopPlayback(false);
+  }
+  sequencer.enabled=!!on;
+  document.body.classList.toggle('seqOn',sequencer.enabled);
+  document.getElementById('seqBtn').classList.toggle('toggledOn',sequencer.enabled);
+  seqEnsureView();
+  seqSyncControls();
+  seqDraw();
+}
+function seqResetWorkspace(enabled=false){
+  seqStopPlayback(false);
+  sequencer=mkSequencerState({enabled});
+  seqState.capture.clear();
+  seqState.recordArmed=false;
+  seqSyncControls();
+  seqSetEnabled(enabled);
+}
+seqCanvas.addEventListener('contextmenu',e=>e.preventDefault());
+seqCanvas.addEventListener('pointerdown',e=>{
+  if(!sequencer.enabled) return;
+  e.preventDefault();
+  const r=seqCanvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  const hit=seqHitTest(x,y);
+  const beat=seqCanvasBeatFromX(x);
+  const lane=seqLaneFromY(y);
+  const row=seqRowByLane(lane);
+  const tool=sequencer.tool;
+  const phX=seqUi.gutter+(sequencer.playheadBeat-sequencer.viewStartBeat)/sequencer.viewSpanBeats*(seqUi.lastW-seqUi.gutter-6);
+  if(Math.abs(x-phX)<=8){
+    seqUi.drag={kind:'playhead',startX:x,startY:y};
+    try{ seqCanvas.setPointerCapture(e.pointerId); }catch(err){}
+    return;
+  }
+  if((e.button===2||e.ctrlKey||tool==='delete')&&hit){
+    sequencer.notes=sequencer.notes.filter(n=>n!==hit.note);
+    seqDraw(); scheduleAutosave();
+    return;
+  }
+  if(tool==='select'){
+    if(hit){
+      if(e.shiftKey) hit.note.selected=!hit.note.selected;
+      else seqSelectOnly(hit.note.id);
+      seqDraw();
+      return;
+    }
+    seqUi.drag={kind:'box',startX:x,startY:y,baseSelected:e.shiftKey?new Set(seqSelectedNotes().map(n=>n.id)):new Set()};
+    seqUi.selectBox={x0:x,y0:y,x1:x,y1:y};
+    try{ seqCanvas.setPointerCapture(e.pointerId); }catch(err){}
+    seqDraw();
+    return;
+  }
+  if(hit&&(tool==='auto'||tool==='move'||tool==='resize')){
+    if(e.shiftKey) hit.note.selected=!hit.note.selected;
+    else seqSelectOnly(hit.note.id);
+    let dragMode=hit.mode;
+    if(tool==='move') dragMode='move';
+    if(tool==='resize') dragMode=(hit.mode==='resizeL'||hit.mode==='resizeR')?hit.mode:'resizeR';
+    seqUi.drag={kind:dragMode,note:hit.note,startBeat:beat,startStart:hit.note.startBeat,startDur:hit.note.durationBeats,startRowId:hit.note.rowId,startX:x,startY:y};
+  } else if(row&&x>=seqUi.gutter&&(tool==='auto'||tool==='place')){
+    if(!e.shiftKey) seqClearSelection();
+    const mult=(row._f0&&row.lastFreq)?Math.max(1e-6,row.lastFreq/row._f0):1;
+    const n=seqAddNote({rowId:row.id,mult,startBeat:beat,durationBeats:seqSnapStep(),selected:true});
+    seqUi.drag={kind:'create',note:n,startBeat:beat,startStart:n.startBeat,startDur:n.durationBeats,startX:x,startY:y};
+  } else {
+    if(!e.shiftKey) seqClearSelection();
+  }
+  seqDraw();
+  try{ seqCanvas.setPointerCapture(e.pointerId); }catch(err){}
+});
+seqCanvas.addEventListener('pointermove',e=>{
+  if(!seqUi.drag) return;
+  const r=seqCanvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  const beat=seqCanvasBeatFromX(x);
+  const d=seqUi.drag, n=d.note;
+  if(d.kind==='playhead'){
+    seqSeekToBeat(seqRoundToSnap(seqCanvasBeatFromX(x)));
+    return;
+  }
+  if(d.kind==='box'){
+    seqUi.selectBox={x0:d.startX,y0:d.startY,x1:x,y1:y};
+    const left=Math.min(d.startX,x), right=Math.max(d.startX,x);
+    const top=Math.min(d.startY,y), bottom=Math.max(d.startY,y);
+    for(const h of seqUi.lastHit){
+      const inside=h.xEnd>=left&&h.x<=right&&h.yEnd>=top&&h.y<=bottom;
+      h.n.selected=d.baseSelected.has(h.n.id)||inside;
+    }
+    seqDraw();
+    return;
+  }
+  if(!n) return;
+  if(d.kind==='create'){
+    const b0=d.startBeat, b1=beat;
+    n.startBeat=Math.max(0,Math.min(b0,b1));
+    n.durationBeats=Math.max(seqSnapStep(),Math.abs(b1-b0));
+  } else if(d.kind==='move'){
+    const delta=beat-d.startBeat;
+    n.startBeat=d.startStart+delta;
+    const rows=seqRows();
+    const lane=seqLaneFromY(y);
+    const nr=rows[lane];
+    if(nr&&nr.id!==n.rowId){
+      const old=findRow(d.startRowId)||findRow(n.rowId);
+      const oldF=(old&&old._f0)?old._f0*n.mult:null;
+      n.rowId=nr.id;
+      if(oldF&&nr._f0) n.mult=Math.max(1e-6,oldF/nr._f0);
+    }
+  } else if(d.kind==='resizeL'){
+    const edge=d.startStart+d.startDur;
+    n.startBeat=Math.min(edge-SEQ_MIN_DUR_BEATS,d.startStart+(beat-d.startBeat));
+    n.durationBeats=edge-n.startBeat;
+  } else if(d.kind==='resizeR'){
+    n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,d.startDur+(beat-d.startBeat));
+  }
+  if(n.startBeat<0){ n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,n.durationBeats+n.startBeat); n.startBeat=0; }
+  seqNormalizeNote(n);
+  seqDraw();
+});
+function seqEndDrag(){
+  if(!seqUi.drag) return;
+  const n=seqUi.drag.note;
+  if(n){
+    n.startBeat=seqRoundToSnap(n.startBeat);
+    n.durationBeats=Math.max(seqSnapStep(),seqRoundToSnap(n.durationBeats));
+    seqNormalizeNote(n);
+  }
+  seqUi.drag=null;
+  seqUi.selectBox=null;
+  scheduleAutosave();
+  seqDraw();
+}
+seqCanvas.addEventListener('pointerup',seqEndDrag);
+seqCanvas.addEventListener('pointercancel',seqEndDrag);
+seqCanvas.addEventListener('dblclick',e=>{
+  if(!sequencer.enabled) return;
+  const r=seqCanvas.getBoundingClientRect();
+  const x=e.clientX-r.left;
+  if(x<seqUi.gutter) return;
+  seqSeekToBeat(seqCanvasBeatFromX(x));
+});
+seqPlayBtn.onclick=seqTogglePlayback;
+seqStopBtn.onclick=()=>{
+  seqDisarmRecording();
+  if(seqState.playing){
+    sequencer.playheadBeat=seqPlayheadMod(seqNowBeat());
+    seqStopPlayback(false);
+    seqState.stopArmed=true;
+  }else{
+    if(seqState.stopArmed){
+      sequencer.playheadBeat=0;
+      seqState.stopArmed=false;
+    }else{
+      sequencer.playheadBeat=0;
+    }
+  }
+  seqEnsurePlayheadVisible();
+  scheduleAutosave();
+  seqDraw();
+};
+seqRewindBtn.onclick=()=>{
+  seqDisarmRecording();
+  seqStopPlayback(false);
+  sequencer.playheadBeat=0;
+  seqState.stopArmed=false;
+  seqEnsureView();
+  seqEnsurePlayheadVisible();
+  scheduleAutosave();
+  seqDraw();
+};
+seqRecBtn.onclick=()=>{
+  if(seqState.recordArmed) seqDisarmRecording();
+  else { seqState.recordArmed=true; seqSyncControls(); }
+  seqDraw();
+};
+seqToolButtons.forEach(button=>{
+  button.onclick=()=>{
+    sequencer.tool=button.id.replace(/^seqTool/,'').toLowerCase();
+    seqSyncControls();
+    scheduleAutosave();
+  };
+});
+seqResize.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  const y0=e.clientY, h0=seqShelf.getBoundingClientRect().height;
+  const move=ev=>{
+    ev.preventDefault();
+    const maxH=Math.max(180,Math.min(700,window.innerHeight-180));
+    sequencer.shelfHeight=Math.max(140,Math.min(maxH,h0-(ev.clientY-y0)));
+    seqShelf.style.height=sequencer.shelfHeight+'px';
+    seqDraw();
+  };
+  const finish=()=>{
+    window.removeEventListener('pointermove',move);
+    window.removeEventListener('pointerup',finish);
+    window.removeEventListener('pointercancel',finish);
+    scheduleAutosave();
+  };
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',finish);
+  window.addEventListener('pointercancel',finish);
+});
+seqBpm.onchange=e=>{
+  sequencer.tempoBpm=Math.max(20,Math.min(320,Math.round(+e.target.value||120)));
+  if(seqState.playing){
+    const b=seqPlayheadMod(seqNowBeat());
+    seqDisarmRecording();
+    seqStopPlayback(false);
+    sequencer.playheadBeat=b;
+    seqStartPlayback();
+  }
+  scheduleAutosave(); seqDraw();
+};
+seqBars.onchange=e=>{
+  const wasPlaying=seqState.playing;
+  const b=wasPlaying?seqPlayheadMod(seqNowBeat()):sequencer.playheadBeat;
+  sequencer.bars=Math.max(1,Math.min(128,Math.round(+e.target.value||4)));
+  if(wasPlaying){ seqDisarmRecording(); seqStopPlayback(false); sequencer.playheadBeat=seqClamp(b,0,seqTotalBeats()); seqStartPlayback(); }
+  seqSyncControls();
+  seqEnsureView(); scheduleAutosave(); seqDraw();
+};
+seqSnapSel.onchange=e=>{ sequencer.snapDiv=e.target.value; scheduleAutosave(); seqDraw(); };
+seqQuantizeRec.onchange=e=>{ sequencer.quantizeRec=e.target.checked; scheduleAutosave(); };
+document.getElementById('seqQuantize').onclick=()=>{ const sel=seqSelectedNotes(); seqApplyQuantize(sel.length?sel:null); scheduleAutosave(); };
+document.getElementById('seqZoomIn').onclick=()=>{ sequencer.viewSpanBeats=Math.max(1,sequencer.viewSpanBeats/1.5); seqEnsureView(); scheduleAutosave(); seqDraw(); };
+document.getElementById('seqZoomOut').onclick=()=>{ sequencer.viewSpanBeats=Math.min(seqTotalBeats(),sequencer.viewSpanBeats*1.5); seqEnsureView(); scheduleAutosave(); seqDraw(); };
+document.getElementById('seqPanLeft').onclick=()=>{
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat-sequencer.viewSpanBeats,0,seqTotalBeats()-sequencer.viewSpanBeats);
+  seqEnsureView(); scheduleAutosave(); seqDraw();
+};
+document.getElementById('seqPanRight').onclick=()=>{
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat+sequencer.viewSpanBeats,0,seqTotalBeats()-sequencer.viewSpanBeats);
+  seqEnsureView(); scheduleAutosave(); seqDraw();
+};
+function seqScrollFracFromX(clientX){
+  const r=seqScrollTrack.getBoundingClientRect();
+  return Math.max(0,Math.min(1,(clientX-r.left)/Math.max(1,r.width)));
+}
+function seqUpdateScrollBar(){
+  if(!seqScrollTrack) return;
+  const total=seqTotalBeats();
+  const span=Math.min(total,sequencer.viewSpanBeats);
+  const start=(sequencer.viewStartBeat/total)*100;
+  const width=(span/total)*100;
+  seqScrollSel.style.left=start+'%';
+  seqScrollSel.style.width=width+'%';
+  seqScrollTh1.style.left=start+'%';
+  seqScrollTh2.style.left=(start+width)+'%';
+}
+function seqDragWindow(onMove,onDown){
+  return e=>{
+    e.preventDefault();
+    if(onDown) onDown(e);
+    const move=ev=>{ ev.preventDefault(); onMove(ev); };
+    const finish=()=>{
+      window.removeEventListener('pointermove',move);
+      window.removeEventListener('pointerup',finish);
+      window.removeEventListener('pointercancel',finish);
+      scheduleAutosave();
+    };
+    window.addEventListener('pointermove',move);
+    window.addEventListener('pointerup',finish);
+    window.addEventListener('pointercancel',finish);
+  };
+}
+seqScrollTh1.addEventListener('pointerdown',seqDragWindow(ev=>{
+  const total=seqTotalBeats();
+  const edge=sequencer.viewStartBeat+sequencer.viewSpanBeats;
+  const start=seqScrollFracFromX(ev.clientX)*total;
+  const span=Math.max(1,edge-start);
+  sequencer.viewStartBeat=Math.max(0,Math.min(edge-1,start));
+  sequencer.viewSpanBeats=Math.min(total-sequencer.viewStartBeat,span);
+  seqEnsureView(); seqDraw();
+}));
+seqScrollTh2.addEventListener('pointerdown',seqDragWindow(ev=>{
+  const total=seqTotalBeats();
+  const end=seqScrollFracFromX(ev.clientX)*total;
+  sequencer.viewSpanBeats=Math.max(1,Math.min(total-sequencer.viewStartBeat,end-sequencer.viewStartBeat));
+  seqEnsureView(); seqDraw();
+}));
+let seqWindowDragStart=null;
+seqScrollSel.addEventListener('pointerdown',seqDragWindow(ev=>{
+  const total=seqTotalBeats();
+  const frac=seqScrollFracFromX(ev.clientX);
+  const target=frac*total-seqWindowDragStart.offset;
+  sequencer.viewStartBeat=Math.max(0,Math.min(total-sequencer.viewSpanBeats,target));
+  seqEnsureView(); seqDraw();
+},ev=>{
+  const total=seqTotalBeats();
+  seqWindowDragStart={offset:seqScrollFracFromX(ev.clientX)*total-sequencer.viewStartBeat};
+}));
+seqScrollTrack.addEventListener('pointerdown',ev=>{
+  if(ev.target!==seqScrollTrack) return;
+  const total=seqTotalBeats();
+  const target=seqScrollFracFromX(ev.clientX)*total-sequencer.viewSpanBeats/2;
+  sequencer.viewStartBeat=seqClamp(target,0,total-sequencer.viewSpanBeats);
+  seqEnsureView();
+  scheduleAutosave();
+  seqDraw();
+});
+
 /* ================= modals ================= */
 const modalBack=document.getElementById('modalBack'), modalBody=document.getElementById('modalBody');
 let modalCloseHook=null;
@@ -3446,6 +4635,7 @@ function openHelpModal(){
   const topics=[
    ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive. While sustain is on, retriggering the same pad toggles that sustained voice off.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
    ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Rulers and range bars stay pinned for every visible view, then are pushed away by the next view.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
+   ['Getting started','sequencer','Sequencer shelf','<h3>Sequencer shelf (MVP)</h3><p>Use the toolbar <b>Seq</b> toggle to open the bottom shelf sequencer. The current MVP uses a row-lane timeline: x=time, y=rows, and note colours reflect pitch. Notes that overlap on one row receive independent vertical slots, and the lane body scrolls vertically.</p><ul><li><b>Play / Stop</b> controls transport. Space also toggles play; Stop disarms recording.</li><li><b>Rec</b> arms AudioContext-timestamped capture of live pad/binding notes.</li><li><b>Snap</b> sets grid division for editing and quantization.</li><li><b>Quantize rec</b> snaps captured note starts/durations to the selected grid.</li><li>Choose <b>Auto</b>, <b>Select</b>, <b>Move</b>, <b>Place</b>, or <b>Delete</b>. Select drags a marquee; Auto uses context to select, move, create, resize, and delete.</li><li>Drag the playhead triangle to seek, or double-click the timeline. Zoom and range controls navigate the explicit loop length.</li><li>Drag the shelf’s top edge to resize; toolbars stay fixed while note lanes scroll.</li></ul><p>Sequencer notes store row+ratio targets, so they follow row retuning and group-driven tuning changes. Timeline colours and chord tags use a snapshot of row tuning at each beat, not the app’s current live tuning state. <b>Loop bars</b> is the explicit song/loop length for this MVP; playback wraps at that boundary.</p>'],
    ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
    ['Getting started','projects','Projects & sharing','<h3>Projects &amp; sharing</h3><p><b>Save</b> stores named projects in this browser and thumbnails their current canvas. <b>Load</b> opens the project browser. <b>New</b> starts a small blank scene.</p><p><b>Share</b> compresses the workspace into a URL fragment. Settings also provides raw JSON export/import and the project browser supports files. The automatic session restore is separate from named saves.</p>'],
@@ -3488,6 +4678,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
+   ['24.0','Unified chord workflow',['Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.','Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.','Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.','Global settings gained chord-match tolerance (average cents) for controlling when approximate names appear.','Chord arcs gained collision-aware labels and cyan member highlighting for recognized notes.']],
    ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
    ['21.4','Interval/readout & cloud polish',['Interval readout gained reduced rational ratios with cents+octave formatting and exact-vs-approx naming.','Cloud Y-curve edits refresh the canvas while editing row settings.','Custom partial preset controls and cloud a-max quick presets were refined.']],
@@ -3515,12 +4706,11 @@ function openWhatsNewModal(){
   ];
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
+    <p style="margin:7px 0 10px 18px;color:#adb8ca;font-size:.78rem;line-height:1.55">ScaleLab now includes an integrated Sequencer for recording, arranging, and performing notes over time.</p>
     <ul class="releaseList">
-      <li><b>Shared chord engine</b> — Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.</li>
-      <li><b>Explicit ratio voicing workflow</b> — Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.</li>
-      <li><b>Harmonic-first identification</b> — Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.</li>
-      <li><b>Adjustable match tolerance</b> — Global settings now include chord-match tolerance (average cents) for controlling when approximate names appear.</li>
-      <li><b>Chord-aware canvas overlays</b> — Chord arcs now use collision-aware label placement, plus cyan member highlighting to distinguish notes included in the recognized chord from extra notes.</li>
+      <li>Capture live pads and bindings, arrange notes on the timeline, set loop length and quantization, and play everything with precise Web Audio timing.</li>
+      <li>Sequence row retuning and transpose dependent rows while preserving clear live voice, cursor, and chord feedback.</li>
+      <li>Use touch-friendly editing tools, custom scrollbars, flexible chord labels, and centered playhead navigation to work comfortably on large or small layouts.</li>
     </ul>
     <div class="mhelp" style="margin-left:18px">This latest release note is shown once for each ScaleLab version.</div>
     <section class="releaseHistory"><h3>Earlier versions</h3>
@@ -4069,10 +5259,16 @@ function openBindingsModal(){
 
 /* ================= workspace export / import ================= */
 function importWSSafe(txt){
+  seqStopPlayback(false);
+  seqState.capture.clear();
+  seqState.recordArmed=false;
   const d=JSON.parse(txt);
   if(!d||!Array.isArray(d.rows)) throw new Error('not a workspace JSON');
   const rowObjs=d.rows.map(o=>mkRow(o));
-  rowObjs.forEach(r=>{ r.partials=partsNormalize(r.partials); });
+  rowObjs.forEach(r=>{
+    r.partials=partsNormalize(r.partials);
+    r._seqF0Override=null;
+  });
   const byId=new Map(rowObjs.map(r=>[r.id,r]));
   let mx=0; for(const r of rowObjs){ const m=r.id.match(/^row(\d+)$/); if(m) mx=Math.max(mx,+m[1]); }
   uid=Math.max(uid,mx+1);
@@ -4139,6 +5335,15 @@ function importWSSafe(txt){
   }
   if(master) master.gain.value=synth.vol*0.9;
   ensureAnalyser();
+  sequencer=mkSequencerState(d.sequencer||{});
+  seqId=1;
+  for(const n of sequencer.notes){
+    const m=String(n.id||'').match(/^sn(\d+)$/);
+    if(m) seqId=Math.max(seqId,+m[1]+1);
+    n.selected=false;
+  }
+  seqSyncControls();
+  seqSetEnabled(sequencer.enabled);
   spawnTemplate=d.spawnTemplate?rowTemplateFrom(d.spawnTemplate):spawnTemplate;
   ensureSpawnTemplate();
   bindings=new Map((d.bindings||[])
@@ -4164,6 +5369,13 @@ function exportWS(){
       usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,
       adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
+    sequencer:{
+      enabled:sequencer.enabled, tempoBpm:sequencer.tempoBpm, timeSigNum:sequencer.timeSigNum, timeSigDen:sequencer.timeSigDen,
+      bars:sequencer.bars, viewMode:'rows', snapDiv:sequencer.snapDiv, quantizeRec:sequencer.quantizeRec,
+      tool:sequencer.tool, shelfHeight:sequencer.shelfHeight,
+      playheadBeat:sequencer.playheadBeat, viewStartBeat:sequencer.viewStartBeat, viewSpanBeats:sequencer.viewSpanBeats,
+      notes:sequencer.notes.map(n=>({id:n.id,rowId:n.rowId,mult:n.mult,startBeat:n.startBeat,durationBeats:n.durationBeats,velocity:n.velocity}))
+    },
     spawnTemplate:spawnTemplate?rowTemplateFrom(spawnTemplate):null
   },null,1);
 }
@@ -4465,6 +5677,7 @@ function doLoadProject(name){
 }
 function doLoadDemo(){
   buildDemoTabs();
+  seqResetWorkspace(false);
   setActiveProject('Demo');
   historyReplaceClean(); closeModal();
   renderTabbar(); rebuild();
@@ -4473,6 +5686,7 @@ function doLoadDemo(){
 function doNewProject(){
   releaseAll();
   buildBlankTabs();
+  seqResetWorkspace(false);
   setActiveProject('');
   historyReplaceClean();
   noteHist.length=0;
@@ -4647,13 +5861,66 @@ window.addEventListener('hashchange',async()=>{
 /* ================= init ================= */
 new ResizeObserver(()=>scheduleGeom()).observe(document.getElementById('cvwrap'));
 document.getElementById('cvwrap').addEventListener('wheel',e=>{
-  if(e.deltaY===0||modalBack.classList.contains('open')) return;
+  if(modalBack.classList.contains('open')) return;
+  if(e.deltaX!==0){
+    e.preventDefault();
+    const units=e.deltaMode===1?16:1;
+    const width=Math.max(1,document.getElementById('cvwrap').clientWidth);
+    for(const v of views){
+      const span=v.xMax-v.xMin;
+      const px=(e.deltaX*units)/width;
+      let shift=span*px;
+      let na=v.xMin+shift, nb=v.xMax+shift;
+      if(na<DOML){nb+=DOML-na;na=DOML;}
+      if(nb>DOMH){na-=nb-DOMH;nb=DOMH;}
+      v.xMin=Math.max(DOML,na); v.xMax=Math.min(DOMH,nb);
+    }
+    scheduleGeom();
+    return;
+  }
+  if(e.deltaY===0) return;
   e.preventDefault();
   const units=e.deltaMode===1?16:e.deltaMode===2?(wrapH_cache||document.getElementById('cvwrap').clientHeight):1;
   const maxScroll=Math.max(0,totalStackH-(wrapH_cache||document.getElementById('cvwrap').clientHeight));
   view.yScroll=Math.max(0,Math.min(maxScroll,view.yScroll+e.deltaY*units));
   updateBars();
   scheduleGeom();
+},{passive:false});
+const headerWheelTargets=[
+  document.getElementById('headersInner')
+];
+for(const target of headerWheelTargets){
+  target.addEventListener('wheel',e=>{
+    if(modalBack.classList.contains('open')||e.deltaY===0) return;
+    e.preventDefault();
+    const units=e.deltaMode===1?16:e.deltaMode===2?(wrapH_cache||document.getElementById('cvwrap').clientHeight):1;
+    const maxScroll=Math.max(0,totalStackH-(wrapH_cache||document.getElementById('cvwrap').clientHeight));
+    view.yScroll=Math.max(0,Math.min(maxScroll,view.yScroll+e.deltaY*units));
+    updateBars();
+    scheduleGeom();
+  },{passive:false});
+}
+seqViewport.addEventListener('wheel',e=>{
+  if(modalBack.classList.contains('open')||!sequencer.enabled||e.deltaX===0) return;
+  e.preventDefault();
+  const units=e.deltaMode===1?16:1;
+  const total=seqTotalBeats();
+  const shift=sequencer.viewSpanBeats*(e.deltaX*units)/Math.max(1,seqViewport.clientWidth);
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat+shift,0,total-sequencer.viewSpanBeats);
+  seqEnsureView();
+  scheduleAutosave();
+  seqDraw();
+},{passive:false});
+seqScrollTrack.addEventListener('wheel',e=>{
+  if(modalBack.classList.contains('open')||e.deltaX===0) return;
+  e.preventDefault();
+  const units=e.deltaMode===1?16:1;
+  const total=seqTotalBeats();
+  const shift=sequencer.viewSpanBeats*(e.deltaX*units)/Math.max(1,seqScrollTrack.clientWidth);
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat+shift,0,total-sequencer.viewSpanBeats);
+  seqEnsureView();
+  scheduleAutosave();
+  seqDraw();
 },{passive:false});
 document.getElementById('brandSvg').innerHTML=LOGO;
 newBtn.innerHTML=ic('fileNew')+' New';
@@ -4666,6 +5933,7 @@ spawnBtn.innerHTML=ic('spawn')+' Spawn';
 assignBtn.innerHTML=ic('keys')+' Assign';
 document.getElementById('hdrBtn').innerHTML=ic('rows')+' Rows';
 document.getElementById('slBtn').innerHTML=ic('sliders')+' Sliders';
+seqBtn.innerHTML=ic('seq')+' Seq';
 document.getElementById('oscBtn').innerHTML=ic('scope')+' Scope';
 document.getElementById('helpBtn').innerHTML=ic('help')+' Help';
 document.getElementById('setBtn').innerHTML=ic('gear');
@@ -4673,6 +5941,7 @@ document.getElementById('hdrBtn').classList.toggle('toggledOn',!document.body.cl
 document.getElementById('slBtn').classList.toggle('toggledOn',!settings.slidersHidden);
 document.getElementById('oscBtn').classList.toggle('toggledOn',!!settings.oscOn);
 document.getElementById('oscScope').style.display=settings.oscOn?'block':'none';
+seqSetEnabled(sequencer.enabled);
 
 function buildDemoTabs(){
   for(const t of tabs) for(const v of t.views) if(v.panel) v.panel.remove();
@@ -4724,6 +5993,7 @@ function buildBlankTabs(){
 
 hint('');
 buildDemoTabs();
+seqResetWorkspace(false);
 ensureSpawnTemplate();
 setActiveProject('Demo');
 renderTabbar();
