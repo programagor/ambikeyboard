@@ -223,7 +223,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.11</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.12</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -352,7 +352,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.11';
+const APP_VERSION='25.12';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -1265,6 +1265,8 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
     if(source==='sequencer') scheduleVoiceUiUpdate();
     if(meta&&meta.endTime>t){
       const end=Math.max(t,meta.endTime);
+      if(typeof g.gain.cancelAndHoldAtTime==='function') g.gain.cancelAndHoldAtTime(end);
+      else g.gain.cancelScheduledValues(end);
       g.gain.setValueAtTime(peak*env.s,end);
       g.gain.exponentialRampToValueAtTime(0.0008,end+env.r);
       for(const o of oscs) o.stop(end+env.r+0.05);
@@ -3293,8 +3295,19 @@ function wireCanvasInput(v){
     if(k2===rec.pad) return;
     const oldPt=padByKey.get(rec.pad), newPt=vv.pts[i];
     rec.pad=k2;
+    if(rec.mutedRow){
+      seqCaptureStop(rec.vk,actx?actx.currentTime:0);
+      stopVoice(rec.vk,true);
+      rec.vk='v'+(++vseq);
+      rec.mutedRow=!!newPt.row.mute;
+      pressPad(newPt,rec.vk);
+      return;
+    }
     if(oldPt && Math.abs(newPt.logf-oldPt.logf)<TOL_F){
       touchRow(newPt.row,newPt.f,newPt.spawn||''); scheduleGeom(); drawAll(); return;
+    }
+    if(rec.mutedRow){
+      seqCaptureStop(rec.vk,actx?actx.currentTime:0);
     }
     stopVoice(rec.vk,true);
     rec.vk='v'+(++vseq);
@@ -4212,18 +4225,11 @@ function seqDraw(){
     const key=t.beat.toFixed(4)+'|'+t.name;
     if(seen.has(key)) continue;
     seen.add(key);
-    let txt=t.name;
+    const txt=t.name;
     ctx.font='10px monospace';
-    const maxTw=120;
-    const fullTw=ctx.measureText(txt).width+8;
-    if(fullTw>maxTw){
-      let keep=txt;
-      while(keep.length>1&&ctx.measureText(keep+'…').width+8>maxTw) keep=keep.slice(0,-1);
-      txt=keep+'…';
-    }
-    ctx.font='10px monospace';
-    const tw=Math.min(120,ctx.measureText(txt).width+8);
-    const tx=beatToX(t.beat)-tw/2;
+    const tw=Math.max(42,ctx.measureText(txt).width+12);
+    const ideal=beatToX(t.beat)-tw/2;
+    const tx=tw<=x1-x0?Math.max(x0+2,Math.min(x1-tw-2,ideal)):x0+2;
     if(tx+tw<x0||tx>x1) continue;
     ctx.fillStyle='rgba(10,16,22,.86)';
     ctx.fillRect(tx,ty,tw,14);
@@ -4698,8 +4704,9 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Sequencer release fix</b> — Scheduled sequencer voices now explicitly release and stop at note end instead of remaining at sustain level.</li>
+      <li><b>Full chord labels</b> — Timeline chord boxes grow to their full measured label width instead of truncating text.</li>
       <li><b>Muted-row recording and row swatches</b> — Muted playable/controller rows now enter sequencer capture even without oscillator playback, and row headers gain a thin matching colour sliver behind the drag gizmo.</li>
-      <li><b>Chord tag overflow control</b> — Long chord labels are clipped with an ellipsis instead of overflowing their timeline boxes.</li>
       <li><b>Centered draggable playhead</b> — Playback keeps the playhead near the middle of the timeline; dragging or double-clicking seeks immediately, Stop freezes then rewinds on the second press, and Rewind returns to start.</li>
       <li><b>Horizontal timeline navigation</b> — Sequencer range now uses two resize handles and a draggable window; canvas and sequencer timelines pan with horizontal touchpad gestures, and row headers support vertical wheel scrolling.</li>
       <li><b>Exact-match cyan pads</b> — Cyan chord pad highlights now appear only when a pad's rebuilt frequency exactly matches the currently sounding voice; held/retuned stale pads stay unhighlighted while cursors and chord tags remain accurate.</li>
