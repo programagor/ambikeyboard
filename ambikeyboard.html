@@ -211,7 +211,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.0</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.1</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -325,7 +325,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.0';
+const APP_VERSION='25.1';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -1218,7 +1218,11 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
     o.connect(g); o.start(t); oscs.push(o);
   }
   const source=(meta&&meta.source)||'live';
-  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder,source});
+  voices.set(key,{
+    oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder,source,
+    startTime:t,
+    endTime:(meta&&meta.endTime>t)?meta.endTime:null
+  });
   if(source!=='sequencer'){
     noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
   }
@@ -1623,9 +1627,19 @@ function detectChordFromArray(arr){
   const shortName=best.def.symbol?(PC_SHARP[best.rootPc]+best.def.symbol):(PC_SHARP[best.rootPc]+' '+best.def.title);
   return {name:shortName+slash,title:best.def.title,err:best.err,exact:best.err<=1,members:best.members};
 }
+function activeAudioVoices(){
+  const now=actx?actx.currentTime:0;
+  return [...voices.entries()].filter(([key,v])=>{
+    if(v.source==='sequencer'&&v.endTime!=null){
+      return now>=v.startTime-0.005&&now<=v.endTime+0.01;
+    }
+    return true;
+  });
+}
 function detectActiveChord(){
-  if(voices.size<3) return '';
-  const arr=[...voices.entries()].map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
+  const active=activeAudioVoices();
+  if(active.length<3) return '';
+  const arr=active.map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
   return detectChordFromArray(arr);
 }
 function identifyActiveChord(){
@@ -1833,6 +1847,7 @@ function buildViewGeometry(v){
 }
 function rebuild(){
   if(!views.length) views.push(mkView());
+  seqSnapshotCache.clear();
   applyHdrW();
   refreshF0s();
   curYS=yScaleOf();
@@ -2289,8 +2304,9 @@ function drawCursorLine(ctx,x,color,alpha,top,bottom){
   ctx.beginPath(); ctx.moveTo(x,top); ctx.lineTo(x,bottom); ctx.stroke();
 }
 function drawChordIntervals(v){
-  if(voices.size<2) return;
-  const pts=[...voices.entries()].map(([key,vv])=>{
+  const active=activeAudioVoices();
+  if(active.length<2) return;
+  const pts=active.map(([key,vv])=>{
     const x=xToPxV(v,Math.log2(vv.f));
     let y=v.rh+18;
     let best=null, bd=Infinity;
@@ -2440,7 +2456,7 @@ function drawView(v){
   const W=v.W,H=v.H,rh=v.rh;
   const ctx=v.ctx;
   ctx.fillStyle='#0a0d12'; ctx.fillRect(0,0,W,H);
-  const actFs=[...voices.values()].map(vv=>vv.logf);
+  const actFs=activeAudioVoices().map(([,vv])=>vv.logf);
   const activeChord=detectActiveChord();
   const activeChordKeys=new Set(activeChord&&Array.isArray(activeChord.members)?activeChord.members:[]);
   const chordFs=(activeChord&&Array.isArray(activeChord.members))
@@ -2534,7 +2550,7 @@ function drawView(v){
     }
   }
   if(settings.cursor&&actFs.length){
-    for(const vv of voices.values()){
+    for(const [,vv] of activeAudioVoices()){
       const x=xToPxV(v,vv.logf);
       if(x>=0&&x<=W) drawCursorLine(ctx,x,'rgba(255,215,0,.9)',.9,rh,H);
       if(settings.cursorHarm){
@@ -2726,8 +2742,9 @@ function resetOscilloscope(){
   }
 }
 function oscAnchorFreq(){
-  if(!voices.size) return null;
-  const arr=[...voices.values()].sort((a,b)=>a.ord-b.ord);
+  const active=activeAudioVoices();
+  if(!active.length) return null;
+  const arr=active.map(([,v])=>v).sort((a,b)=>a.ord-b.ord);
   if(settings.oscTrigger==='first') return arr[0].f;
   if(settings.oscTrigger==='last') return arr[arr.length-1].f;
   if(settings.oscTrigger==='lowest') return Math.min(...arr.map(v=>v.f));
@@ -3499,7 +3516,7 @@ document.getElementById('hdrResize').addEventListener('pointerdown',e=>{
 function hint(t){ document.getElementById('hint').textContent =
   t||'Slide on pads to play · Shift = sustain · Assign binds letter keys AND MIDI notes · Muted rows still retune their followers'; }
 function updateReadout(){
-  const fs=[...voices.values()].map(v=>fmtHz(v.f));
+  const fs=activeAudioVoices().map(([,v])=>fmtHz(v.f));
   document.getElementById('readout').textContent = fs.length? fs.join(' · ')+' Hz' : '';
   document.getElementById('interval').innerHTML = intervalText();
 }
@@ -3593,6 +3610,7 @@ const seqState={
   timers:new Set(), capture:new Map(), recordArmed:false
 };
 const seqUi={gutter:136,drag:null,lastW:0,lastH:0,lastHit:null,rowLayout:[],noteSlots:new Map(),selectBox:null};
+const seqSnapshotCache=new Map();
 let seqId=1;
 function seqTotalBeats(){ return Math.max(1,sequencer.bars*sequencer.timeSigNum); }
 function seqSnapStep(){
@@ -3604,15 +3622,98 @@ function seqClamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
 function seqRows(){ return allRows(); }
 function seqRowByLane(lane){ const rows=seqRows(); return rows[Math.max(0,Math.min(rows.length-1,lane))]||null; }
 function seqNoteFreq(n){
-  const r=findRow(n.rowId);
-  if(!r||!r._f0) return null;
-  return r._f0*n.mult;
+  return seqSnapshotNoteFreq(n.startBeat,n);
+}
+function seqSnapshotRowF0(rowId,state,stack=[]){
+  if(stack.includes(rowId)) return (state.rows.get(rowId)?.f0||0)||(findRow(rowId)?._f0||0);
+  const row=findRow(rowId);
+  if(!row) return 0;
+  if(!row._astSrc||row._astSrc!==row.expr){
+    try{ row._ast=parseExpr(row.expr); row._astSrc=row.expr; }catch(e){ return state.rows.get(rowId)?.f0||0; }
+  }
+  let value=0;
+  try{
+    value=evalAST(row._ast,name=>{
+      const ref=findRow(name);
+      if(ref){
+        const st=state.rows.get(ref.id);
+        if(st&&st.lastBeat!=null&&st.lastFreq>0) return st.lastFreq;
+        return seqSnapshotRowF0(ref.id,state,stack.concat(rowId));
+      }
+      const members=allRows().filter(r=>r._groups&&r._groups.has(name));
+      if(members.length){
+        let best=null;
+        for(const member of members){
+          const st=state.rows.get(member.id);
+          if(st&&st.lastBeat!=null&&(best==null||st.lastBeat>best.lastBeat)) best=st;
+        }
+        if(best&&best.lastFreq>0) return best.lastFreq;
+        for(const member of members){
+          const f=seqSnapshotRowF0(member.id,state,stack.concat(rowId));
+          if(f>0) return f;
+        }
+      }
+      return findRow(name)?._f0||0;
+    });
+  }catch(e){
+    value=state.rows.get(rowId)?.f0||row._f0||0;
+  }
+  return value>0&&isFinite(value)?value:0;
+}
+function seqSnapshotForBeat(beat){
+  const total=seqTotalBeats();
+  const b=seqPlayheadMod(Math.max(0,+beat||0));
+  const key=b.toFixed(6);
+  if(seqSnapshotCache.has(key)) return seqSnapshotCache.get(key);
+  const state={rows:new Map()};
+  for(const row of allRows()){
+    state.rows.set(row.id,{
+      rowId:row.id,
+      f0:row._f0>0?row._f0:440,
+      lastFreq:null,
+      lastBeat:null,
+      lastExpr:null
+    });
+  }
+  for(const row of allRows()){
+    const st=state.rows.get(row.id);
+    st.f0=seqSnapshotRowF0(row.id,state);
+  }
+  const events=sequencer.notes
+    .filter(n=>n.startBeat<=b+1e-9)
+    .slice()
+    .sort((a,c)=>a.startBeat-c.startBeat||a.id.localeCompare(c.id));
+  for(const n of events){
+    const st=state.rows.get(n.rowId);
+    if(!st) continue;
+    const f=st.f0*n.mult;
+    if(!(f>0)) continue;
+    st.lastFreq=f;
+    st.lastBeat=n.startBeat;
+    st.lastExpr=n.rowId+'*'+fmtNum(n.mult);
+    for(const row of allRows()){
+      const rs=state.rows.get(row.id);
+      rs.f0=seqSnapshotRowF0(row.id,state);
+    }
+  }
+  seqSnapshotCache.set(key,state);
+  if(seqSnapshotCache.size>512){
+    const first=seqSnapshotCache.keys().next().value;
+    seqSnapshotCache.delete(first);
+  }
+  return state;
+}
+function seqSnapshotNoteFreq(beat,n){
+  const state=seqSnapshotForBeat(beat);
+  const st=state.rows.get(n.rowId);
+  return st&&st.f0>0&&n.mult>0?st.f0*n.mult:null;
 }
 function seqNormalizeNote(n){
   n.startBeat=seqClamp(n.startBeat,0,seqTotalBeats()-SEQ_MIN_DUR_BEATS);
   n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,Math.min(seqTotalBeats(),n.durationBeats));
   if(n.startBeat+n.durationBeats>seqTotalBeats()) n.durationBeats=seqTotalBeats()-n.startBeat;
   if(n.durationBeats<SEQ_MIN_DUR_BEATS) n.durationBeats=SEQ_MIN_DUR_BEATS;
+  seqSnapshotCache.clear();
 }
 function seqEnsureView(){
   const total=seqTotalBeats();
@@ -3629,7 +3730,7 @@ function seqSelectedNotes(){ return sequencer.notes.filter(n=>n.selected); }
 function seqDeleteSelected(){
   const before=sequencer.notes.length;
   sequencer.notes=sequencer.notes.filter(n=>!n.selected);
-  if(sequencer.notes.length!==before){ scheduleAutosave(); seqDraw(); }
+  if(sequencer.notes.length!==before){ seqSnapshotCache.clear(); scheduleAutosave(); seqDraw(); }
 }
 function seqEnsurePlayheadVisible(){
   seqEnsureView();
@@ -3658,6 +3759,7 @@ function seqApplyQuantize(targets=null){
     n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,Math.round(n.durationBeats/snap)*snap);
     seqNormalizeNote(n);
   }
+  seqSnapshotCache.clear();
   seqDraw();
 }
 function seqAddNote(note){
@@ -3686,9 +3788,9 @@ function seqTriggerNote(note,when,startAbsBeat){
   if(!seqState.playing) return;
   const row=findRow(note.rowId);
   if(!row||!row._f0||row.mute) return;
-  const f=row._f0*note.mult;
+  const snapshotBeat=seqPlayheadMod(startAbsBeat);
+  const f=seqSnapshotNoteFreq(snapshotBeat,note)||row._f0*note.mult;
   const vk='sq:'+note.id+':'+Math.round(startAbsBeat*1000);
-  touchRow(row,f,'*'+fmtNum(note.mult));
   startVoice(vk,f,row,row.id+'|'+note.mult,note.velocity,Math.round(note.velocity*127),{
     source:'sequencer',
     startTime:when,
@@ -3723,6 +3825,14 @@ function seqTick(){
   if(!seqState.playing||!actx) return;
   const lookAhead=0.16;
   const now=actx.currentTime;
+  let purged=false;
+  for(const [key,v] of [...voices]){
+    if(v.source==='sequencer'&&v.endTime!=null&&now>v.endTime+0.02){
+      voices.delete(key);
+      purged=true;
+    }
+  }
+  if(purged) scheduleVoiceUiUpdate();
   const from=seqState.nextBeat;
   const to=seqNowBeat(now+lookAhead);
   seqScheduleWindow(from,to);
@@ -3795,9 +3905,9 @@ function seqDisarmRecording(){
   seqState.recordArmed=false;
   seqSyncControls();
 }
-function seqChordFromNotes(notes){
+function seqChordFromNotes(notes,beat=null){
   const arr=notes.map(n=>{
-    const f=seqNoteFreq(n);
+    const f=seqSnapshotNoteFreq(beat==null?n.startBeat:beat,n);
     return f?{key:n.id,v:{f,padKey:n.id}}:null;
   }).filter(Boolean).sort((a,b)=>a.v.f-b.v.f);
   return detectChordFromArray(arr);
@@ -3899,7 +4009,7 @@ function seqDraw(){
   for(const n of sequencer.notes) if(n.startBeat>=b0&&n.startBeat<=b1) chordProbeBeats.add(n.startBeat);
   for(const b of [...chordProbeBeats].sort((a,b)=>a-b)){
     const active=sequencer.notes.filter(o=>o.startBeat<=b+1e-6&&(o.startBeat+o.durationBeats)>=b+1e-6);
-    const ch=seqChordFromNotes(active);
+    const ch=seqChordFromNotes(active,b);
     if(ch){
       const anchor=Math.max(...active.map(o=>o.startBeat));
       chordTags.push({beat:anchor,name:ch.name,members:new Set(ch.members)});
@@ -3937,7 +4047,7 @@ function seqDraw(){
   const sel=seqSelectedNotes();
   let chordTxt='';
   if(sel.length>=3){
-    const ch=seqChordFromNotes(sel);
+    const ch=seqChordFromNotes(sel,sequencer.playheadBeat);
     if(ch) chordTxt=' · sel: '+ch.name+(ch.exact?'':' ~'+ch.err.toFixed(1)+'c');
   }
   seqMeta.textContent=`${sequencer.notes.length} notes · ${sequencer.timeSigNum}/${sequencer.timeSigDen} · ${sequencer.tempoBpm} BPM${seqState.playing?' · ▶':''}${seqState.recordArmed?' · REC':''}${chordTxt}`;
@@ -4229,7 +4339,7 @@ function openHelpModal(){
   const topics=[
    ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive. While sustain is on, retriggering the same pad toggles that sustained voice off.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
    ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Rulers and range bars stay pinned for every visible view, then are pushed away by the next view.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
-   ['Getting started','sequencer','Sequencer shelf','<h3>Sequencer shelf (MVP)</h3><p>Use the toolbar <b>Seq</b> toggle to open the bottom shelf sequencer. The current MVP uses a row-lane timeline: x=time, y=rows, and note colours reflect pitch. Notes that overlap on one row receive independent vertical slots, and the lane body scrolls vertically.</p><ul><li><b>Play / Stop</b> controls transport. Space also toggles play; Stop disarms recording.</li><li><b>Rec</b> arms AudioContext-timestamped capture of live pad/binding notes.</li><li><b>Snap</b> sets grid division for editing and quantization.</li><li><b>Quantize rec</b> snaps captured note starts/durations to the selected grid.</li><li>Choose <b>Auto</b>, <b>Select</b>, <b>Move</b>, <b>Place</b>, or <b>Delete</b>. Select drags a marquee; Auto uses context to select, move, create, resize, and delete.</li><li>Drag the playhead triangle to seek, or double-click the timeline. Zoom and range controls navigate the explicit loop length.</li><li>Drag the shelf’s top edge to resize; toolbars stay fixed while note lanes scroll.</li></ul><p>Sequencer notes store row+ratio targets, so they follow row retuning and group-driven tuning changes. <b>Loop bars</b> is the explicit song/loop length for this MVP; playback wraps at that boundary.</p>'],
+   ['Getting started','sequencer','Sequencer shelf','<h3>Sequencer shelf (MVP)</h3><p>Use the toolbar <b>Seq</b> toggle to open the bottom shelf sequencer. The current MVP uses a row-lane timeline: x=time, y=rows, and note colours reflect pitch. Notes that overlap on one row receive independent vertical slots, and the lane body scrolls vertically.</p><ul><li><b>Play / Stop</b> controls transport. Space also toggles play; Stop disarms recording.</li><li><b>Rec</b> arms AudioContext-timestamped capture of live pad/binding notes.</li><li><b>Snap</b> sets grid division for editing and quantization.</li><li><b>Quantize rec</b> snaps captured note starts/durations to the selected grid.</li><li>Choose <b>Auto</b>, <b>Select</b>, <b>Move</b>, <b>Place</b>, or <b>Delete</b>. Select drags a marquee; Auto uses context to select, move, create, resize, and delete.</li><li>Drag the playhead triangle to seek, or double-click the timeline. Zoom and range controls navigate the explicit loop length.</li><li>Drag the shelf’s top edge to resize; toolbars stay fixed while note lanes scroll.</li></ul><p>Sequencer notes store row+ratio targets, so they follow row retuning and group-driven tuning changes. Timeline colours and chord tags use a snapshot of row tuning at each beat, not the app’s current live tuning state. <b>Loop bars</b> is the explicit song/loop length for this MVP; playback wraps at that boundary.</p>'],
    ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
    ['Getting started','projects','Projects & sharing','<h3>Projects &amp; sharing</h3><p><b>Save</b> stores named projects in this browser and thumbnails their current canvas. <b>Load</b> opens the project browser. <b>New</b> starts a small blank scene.</p><p><b>Share</b> compresses the workspace into a URL fragment. Settings also provides raw JSON export/import and the project browser supports files. The automatic session restore is separate from named saves.</p>'],
@@ -4272,6 +4382,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
+   ['25.0','Sequencer shelf MVP',['Added the bottom sequencer shelf, transport/playhead, row-lane editing, real-time capture, quantization, and timeline chord tags.','Added stacked note lanes, vertical scrolling, resizable shelf, and editing tools.','Added sequencer workspace persistence, Help documentation, and versioned release notes.']],
    ['24.0','Unified chord workflow',['Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.','Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.','Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.','Global settings gained chord-match tolerance (average cents) for controlling when approximate names appear.','Chord arcs gained collision-aware labels and cyan member highlighting for recognized notes.']],
    ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
@@ -4301,6 +4412,9 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Per-beat timeline tuning</b> — Retunable-row colours and chord names now use frozen frequency snapshots at each timeline beat instead of the current global tuning.</li>
+      <li><b>Voice cleanup</b> — Released sequencer voices are removed on the AudioContext timeline, clearing frequency cursors and active chord overlays promptly.</li>
+      <li><b>Retunable-row accuracy</b> — Scheduled sequencer events now calculate follower pitches from the tuning state at their actual beat.</li>
       <li><b>MVP sequencer shelf</b> — Added a new bottom sequencer panel, toggled by <b>Seq</b> in the toolbar.</li>
       <li><b>Transport + playhead</b> — Added Play/Stop controls, draggable playhead behavior, keyboard Space toggle, and timeline zoom/scroll navigation.</li>
       <li><b>Timeline note editing</b> — Added note creation, drag move, edge resize, selection, delete, and quantize actions on a row-lane timeline.</li>
