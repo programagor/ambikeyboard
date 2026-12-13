@@ -54,6 +54,8 @@ body.hideHeaders #headers{display:none;}
 .rowGrip{position:absolute;left:0;right:0;height:7px;cursor:ns-resize;z-index:6;touch-action:none;}
 .rowGrip:hover{background:#ffa02833;}
 .rh-drag{flex:none;width:16px;display:flex;align-items:center;justify-content:center;color:#55637c;cursor:grab;touch-action:none;font-size:.8rem;}
+.rh-drag{position:relative;z-index:2;color:#d8e1ee;background:rgba(11,15,22,.62);border-right:1px solid rgba(255,255,255,.10);}
+.rhead::before{content:'';position:absolute;left:0;top:0;bottom:0;width:16px;background:var(--row-swatch,#5aa9e6);opacity:.92;z-index:0;}
 .rh-body{flex:1;min-width:0;display:flex;flex-direction:column;padding:4px 2px;}
 .rh-top{display:flex;align-items:center;gap:4px;min-width:0;}
 .rh-label{font-weight:600;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;cursor:pointer;}
@@ -221,7 +223,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.10</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.11</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -350,7 +352,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.10';
+const APP_VERSION='25.11';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -3025,6 +3027,7 @@ function layoutHeaders(){
     el.classList.toggle('err',!!r._err);
     el.classList.toggle('muted',r.mute);
     el.classList.toggle('tiny', r.height<TINYH);
+    el.style.setProperty('--row-swatch',r.color||'#5aa9e6');
     el._lab.textContent=r.label||r.id;
     el._idv.textContent=r.id;
     el._f0v.textContent = r._err ? ('⚠ '+r._err)
@@ -3205,7 +3208,11 @@ function togglePadVoiceIfSustained(padKey){
 function pressPad(pt,vkey){
   if(togglePadVoiceIfSustained(pt.key)){ scheduleGeom(); return; }
   touchRow(pt.row,pt.f,pt.spawn||'');
-  if(!pt.row.mute) startVoice(vkey,pt.f,pt.row,pt.key);
+  if(pt.row.mute){
+    seqCaptureStart(vkey,pt.row,pt.key,1,actx?actx.currentTime:0);
+  } else {
+    startVoice(vkey,pt.f,pt.row,pt.key);
+  }
   scheduleVoiceUiUpdate();
   scheduleGeom();
 }
@@ -3235,14 +3242,18 @@ function playBinding(baseKey,b,velocity=1,midiVelocity=100){
     ids.push(vk);
     if(t.row){
       touchRow(t.row,t.f,t.suffix);
-      if(!t.row.mute) startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult,velocity,midiVelocity);
+      if(t.row.mute) seqCaptureStart(vk,t.row,t.row.id+'|'+t.mult,velocity,actx?actx.currentTime:0);
+      else startVoice(vk,t.f,t.row,t.row.id+'|'+t.mult,velocity,midiVelocity);
     } else startVoice(vk,t.f,null,null,velocity,midiVelocity);
   }
   bindingActive.set(baseKey,ids);
   scheduleVoiceUiUpdate(); scheduleGeom();
 }
 function releaseBinding(baseKey){
-  for(const vk of (bindingActive.get(baseKey)||[])) releaseVoice(vk);
+  for(const vk of (bindingActive.get(baseKey)||[])){
+    if(seqState.capture.has(vk)) seqCaptureStop(vk,actx?actx.currentTime:0);
+    else releaseVoice(vk);
+  }
   bindingActive.delete(baseKey);
 }
 function wireCanvasInput(v){
@@ -3269,7 +3280,7 @@ function wireCanvasInput(v){
     }
     if(spawnArm){ doSpawn(pt,e.shiftKey); return; }
     const vk='v'+(++vseq);
-    pointers.set(e.pointerId,{pad:pt.key,vk,view:v});
+    pointers.set(e.pointerId,{pad:pt.key,vk,view:v,mutedRow:!!pt.row.mute});
     pressPad(pt,vk);
   });
   cvEl.addEventListener('pointermove',e=>{
@@ -3293,7 +3304,9 @@ function wireCanvasInput(v){
     const rec=pointers.get(e.pointerId);
     if(!rec) return;
     pointers.delete(e.pointerId);
-    releaseVoice(rec.vk);
+    if(rec.mutedRow){
+      seqCaptureStop(rec.vk,actx?actx.currentTime:0);
+    } else releaseVoice(rec.vk);
   };
   cvEl.addEventListener('pointerup',endP);
   cvEl.addEventListener('pointercancel',endP);
@@ -4199,7 +4212,15 @@ function seqDraw(){
     const key=t.beat.toFixed(4)+'|'+t.name;
     if(seen.has(key)) continue;
     seen.add(key);
-    const txt=t.name;
+    let txt=t.name;
+    ctx.font='10px monospace';
+    const maxTw=120;
+    const fullTw=ctx.measureText(txt).width+8;
+    if(fullTw>maxTw){
+      let keep=txt;
+      while(keep.length>1&&ctx.measureText(keep+'…').width+8>maxTw) keep=keep.slice(0,-1);
+      txt=keep+'…';
+    }
     ctx.font='10px monospace';
     const tw=Math.min(120,ctx.measureText(txt).width+8);
     const tx=beatToX(t.beat)-tw/2;
@@ -4677,6 +4698,8 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Muted-row recording and row swatches</b> — Muted playable/controller rows now enter sequencer capture even without oscillator playback, and row headers gain a thin matching colour sliver behind the drag gizmo.</li>
+      <li><b>Chord tag overflow control</b> — Long chord labels are clipped with an ellipsis instead of overflowing their timeline boxes.</li>
       <li><b>Centered draggable playhead</b> — Playback keeps the playhead near the middle of the timeline; dragging or double-clicking seeks immediately, Stop freezes then rewinds on the second press, and Rewind returns to start.</li>
       <li><b>Horizontal timeline navigation</b> — Sequencer range now uses two resize handles and a draggable window; canvas and sequencer timelines pan with horizontal touchpad gestures, and row headers support vertical wheel scrolling.</li>
       <li><b>Exact-match cyan pads</b> — Cyan chord pad highlights now appear only when a pad's rebuilt frequency exactly matches the currently sounding voice; held/retuned stale pads stay unhighlighted while cursors and chord tags remain accurate.</li>
