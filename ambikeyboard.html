@@ -223,7 +223,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.12</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.13</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -352,7 +352,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.12';
+const APP_VERSION='25.13';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -3234,7 +3234,10 @@ function bindingTargets(b){
   return out;
 }
 function playBinding(baseKey,b,velocity=1,midiVelocity=100){
-  for(const vk of (bindingActive.get(baseKey)||[])) releaseVoice(vk);
+  for(const vk of (bindingActive.get(baseKey)||[])){
+    if(seqState.capture.has(vk)) seqCaptureStop(vk,actx?actx.currentTime:0);
+    releaseVoice(vk);
+  }
   const targets=bindingTargets(b);
   if(!targets.length){ drawAll(); updateReadout(); return; }
   const ids=[];
@@ -3254,7 +3257,7 @@ function playBinding(baseKey,b,velocity=1,midiVelocity=100){
 function releaseBinding(baseKey){
   for(const vk of (bindingActive.get(baseKey)||[])){
     if(seqState.capture.has(vk)) seqCaptureStop(vk,actx?actx.currentTime:0);
-    else releaseVoice(vk);
+    releaseVoice(vk);
   }
   bindingActive.delete(baseKey);
 }
@@ -4704,28 +4707,12 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
-      <li><b>Sequencer release fix</b> — Scheduled sequencer voices now explicitly release and stop at note end instead of remaining at sustain level.</li>
-      <li><b>Full chord labels</b> — Timeline chord boxes grow to their full measured label width instead of truncating text.</li>
-      <li><b>Muted-row recording and row swatches</b> — Muted playable/controller rows now enter sequencer capture even without oscillator playback, and row headers gain a thin matching colour sliver behind the drag gizmo.</li>
-      <li><b>Centered draggable playhead</b> — Playback keeps the playhead near the middle of the timeline; dragging or double-clicking seeks immediately, Stop freezes then rewinds on the second press, and Rewind returns to start.</li>
-      <li><b>Horizontal timeline navigation</b> — Sequencer range now uses two resize handles and a draggable window; canvas and sequencer timelines pan with horizontal touchpad gestures, and row headers support vertical wheel scrolling.</li>
-      <li><b>Exact-match cyan pads</b> — Cyan chord pad highlights now appear only when a pad's rebuilt frequency exactly matches the currently sounding voice; held/retuned stale pads stay unhighlighted while cursors and chord tags remain accurate.</li>
-      <li><b>Reference-only live retuning</b> — Pad presses update <code>lastFreq</code> and dependent rows that directly reference or belong to a group update immediately; unrelated fixed- or absolute-tuned rows no longer transpose.</li>
-       <li><b>Live canvas retuning</b> — Sequencer-triggered retuning now changes the originating row F0 and rebuilds its canvas pads, while follower/group rows update from the new live frequency.</li>
-      <li><b>Live sequencer retuning</b> — Sequencer retuning triggers now update the originating row's live F0 state and follower/group calculations at the actual scheduled beat.</li>
-      <li><b>Loop length feedback</b> — The loop ruler shows bar boundaries, bar numbers, a loop-end marker, and toolbar beats/bars metadata.</li>
-      <li><b>Sequencer UI consistency</b> — Sequencer buttons and horizontal scrolling controls now use the canvas toolbar and range-control visual language.</li>
-      <li><b>Reliable cursor updates</b> — Canvas cursors now refresh when a scheduled voice starts, when it releases, and during transport ticks, using the actual voice map as the source of truth.</li>
-      <li><b>Per-beat timeline tuning</b> — Retunable-row colours and chord names now use frozen frequency snapshots at each timeline beat instead of the current global tuning.</li>
-      <li><b>Voice cleanup</b> — Released sequencer voices are removed on the AudioContext timeline, clearing frequency cursors and active chord overlays promptly.</li>
-      <li><b>Retunable-row accuracy</b> — Scheduled sequencer events now calculate follower pitches from the tuning state at their actual beat.</li>
-      <li><b>MVP sequencer shelf</b> — Added a new bottom sequencer panel, toggled by <b>Seq</b> in the toolbar.</li>
-      <li><b>Transport + playhead</b> — Added Play/Stop controls, draggable playhead behavior, keyboard Space toggle, and timeline zoom/scroll navigation.</li>
-      <li><b>Timeline note editing</b> — Added note creation, drag move, edge resize, selection, delete, and quantize actions on a row-lane timeline.</li>
-      <li><b>Real-time capture</b> — Added record-armed, AudioContext-timestamped capture from live played notes with optional grid quantization.</li>
-      <li><b>Precise forward scheduling</b> — Playback preplans events on the Web Audio timeline, while the UI scheduler only maintains the rolling look-ahead window.</li>
-      <li><b>Editing tools & stacked lanes</b> — Added Auto/Select/Move/Place/Delete tools, marquee selection, resizable shelf, vertical lane scrolling, and independent slots for simultaneous notes on one row.</li>
-      <li><b>Chord tags on timeline</b> — Sequencer now highlights recognized simultaneities with chord labels and selected-note chord readout.</li>
+      <li><b>Reliable live recording</b> — Key and MIDI releases now stop both the captured sequencer note and the live voice together.</li>
+      <li><b>Sequencer</b> — Record, edit, and play timeline notes with a resizable shelf, transport, quantization, and live row retuning.</li>
+      <li><b>Precise playback</b> — Sequencer notes start and release cleanly on the Web Audio timeline, including held keyboard/MIDI voices during recording.</li>
+      <li><b>Rhythmic retuning</b> — Seeking and playback can transpose dependent rows at the right point in the sequence.</li>
+      <li><b>Chord timeline</b> — Recognized chords are highlighted with flexible-width labels and exact-match pad cues.</li>
+      <li><b>Touch-friendly controls</b> — Resizable ranges, icon tools, custom scrollbars, and touchpad navigation make the sequencer easier to use.</li>
     </ul>
     <div class="mhelp" style="margin-left:18px">This latest release note is shown once for each ScaleLab version.</div>
     <section class="releaseHistory"><h3>Earlier versions</h3>
