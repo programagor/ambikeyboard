@@ -87,6 +87,20 @@ body.hideSliders .vhbar{display:none;}
 #interval{flex:none;color:var(--accent2);font-family:monospace;max-width:48%;overflow:hidden;text-overflow:ellipsis;}
 #interval .dim{opacity:.62;}
 #readout{flex:none;color:#ffd700;font-family:monospace;}
+#seqShelf{display:none;flex:none;height:240px;background:#0f151f;border-top:1px solid var(--line);border-bottom:1px solid var(--line);min-height:140px;}
+body.seqOn #seqShelf{display:flex;flex-direction:column;}
+#seqToolbar{height:34px;display:flex;align-items:center;gap:6px;padding:4px 8px;background:#111a26;border-bottom:1px solid #223044;flex:none;}
+#seqToolbar button{padding:2px 7px;font-size:.74rem;line-height:1.2}
+#seqToolbar button.on{outline:2px solid var(--accent2);}
+#seqToolbar #seqRec.on{outline-color:#ff5d73;color:#ffd2d8;}
+.seqCtl{display:inline-flex;align-items:center;gap:4px;font-size:.7rem;color:#a6b5cd;}
+.seqCtl input[type=number]{width:64px;padding:2px 4px;font-size:.72rem;}
+.seqCtl select{padding:2px 4px;font-size:.72rem;}
+#seqMeta{margin-left:auto;font-size:.7rem;color:#8da2bf;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#seqCanvas{flex:1;min-height:0;width:100%;display:block;touch-action:none;background:#0b111a;}
+#seqRange{height:30px;display:flex;align-items:center;gap:6px;padding:0 8px;background:#101823;border-top:1px solid #223044;}
+#seqRange button{padding:2px 7px;font-size:.8rem;line-height:1}
+#seqScroll{flex:1;min-width:0;}
 #oscScope{position:absolute;right:10px;bottom:40px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:2200}
 #modalBack{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;display:none;align-items:center;justify-content:center;color:var(--text);}
 #modalBack::backdrop{background:#000a;}
@@ -191,7 +205,7 @@ body.hideSliders .vhbar{display:none;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V24.0</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.0</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -206,6 +220,7 @@ body.hideSliders .vhbar{display:none;}
   <button id="assignBtn" title="Toggle key-assignment mode (keyboard letters or MIDI notes)"></button>
   <button id="hdrBtn" title="Show/hide row headers"></button>
   <button id="slBtn" title="Show/hide view sliders"></button>
+  <button id="seqBtn" title="Show/hide sequencer shelf"></button>
   <button id="oscBtn" title="Show/hide oscilloscope"></button>
   <button id="helpBtn" title="Help and what's new"></button>
   <button id="setBtn" title="Global settings"></button>
@@ -218,6 +233,32 @@ body.hideSliders .vhbar{display:none;}
   <div id="headers"><div class="colTitle">R O W S</div><div id="headersInner"></div><div id="dropLine"></div><div id="hdrResize" title="Drag to resize header column"></div></div>
   <div id="cvwrap"><div id="viewStack"></div><canvas id="oscScope"></canvas></div>
   <div id="vbar"><div id="vthumb"></div></div>
+</div>
+<div id="seqShelf" aria-label="Sequencer shelf">
+  <div id="seqToolbar">
+    <button id="seqPlay" title="Play/stop sequencer">▶ Play</button>
+    <button id="seqStop" title="Stop and rewind playhead">■ Stop</button>
+    <button id="seqRec" title="Arm/disarm real-time capture">● Rec</button>
+    <label class="seqCtl">BPM <input type="number" id="seqBpm" min="20" max="320" step="1"></label>
+    <label class="seqCtl">Bars <input type="number" id="seqBars" min="1" max="128" step="1"></label>
+    <label class="seqCtl">Snap
+      <select id="seqSnap">
+        <option value="1/4">1/4</option>
+        <option value="1/8">1/8</option>
+        <option value="1/16" selected>1/16</option>
+        <option value="1/32">1/32</option>
+      </select>
+    </label>
+    <label class="seqCtl"><input type="checkbox" id="seqQuantizeRec" checked> Quantize rec</label>
+    <button id="seqQuantize" title="Quantize selected notes or all notes">Quantize</button>
+    <span id="seqMeta"></span>
+  </div>
+  <canvas id="seqCanvas"></canvas>
+  <div id="seqRange">
+    <button id="seqZoomOut" title="Zoom out timeline">−</button>
+    <button id="seqZoomIn" title="Zoom in timeline">＋</button>
+    <input type="range" id="seqScroll" min="0" max="1" step="0.001" value="0">
+  </div>
 </div>
 <div id="statusBar"><span id="hint"></span><span id="interval"></span><span id="readout"></span></div>
 
@@ -246,7 +287,8 @@ const ICONS={
  fileNew:'<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M12 12v6M9 15h6"/>',
  save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
  open:'<path d="M2 7a1 1 0 0 1 1-1h5l2 2h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 11.5v4.5M9.8 13.6 12 11.4l2.2 2.2"/>',
- share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.6l7.4-3.4M8.3 13.4l7.4 3.4"/>'
+ share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 10.6l7.4-3.4M8.3 13.4l7.4 3.4"/>',
+ seq:'<path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="1.7"/><circle cx="14" cy="12" r="1.7"/><circle cx="18" cy="18" r="1.7"/>'
  ,help:'<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 3.3 2.2c-.8.4-1 1.1-1 2"/><path d="M12 16.5h.01"/>'
 };
 const ic=(n,s=13)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${s}" height="${s}" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -269,8 +311,30 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='24.0';
+const APP_VERSION='25.0';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
+const SEQ_MIN_DUR_BEATS=1/32;
+function mkSequencerState(o={}){
+  return {
+    enabled:!!o.enabled, tempoBpm:Math.max(20,Math.min(320,+o.tempoBpm||120)),
+    timeSigNum:Math.max(1,Math.min(16,Math.round(+o.timeSigNum||4))),
+    timeSigDen:[1,2,4,8,16].includes(+o.timeSigDen)?+o.timeSigDen:4,
+    bars:Math.max(1,Math.min(128,Math.round(+o.bars||4))),
+    viewMode:'rows',
+    snapDiv:['1/4','1/8','1/16','1/32'].includes(o.snapDiv)?o.snapDiv:'1/16',
+    quantizeRec:o.quantizeRec!==false,
+    playheadBeat:Math.max(0,+o.playheadBeat||0),
+    viewStartBeat:Math.max(0,+o.viewStartBeat||0),
+    viewSpanBeats:Math.max(1,Math.min(128,+o.viewSpanBeats||16)),
+    notes:Array.isArray(o.notes)?o.notes.map(n=>({
+      id:String(n.id||('sn'+Math.random().toString(36).slice(2,8))),
+      rowId:String(n.rowId||''), mult:(+n.mult>0&&isFinite(+n.mult))?+n.mult:1,
+      startBeat:Math.max(0,+n.startBeat||0), durationBeats:Math.max(SEQ_MIN_DUR_BEATS,+n.durationBeats||0.25),
+      velocity:Math.max(0.05,Math.min(1,+n.velocity||1)), selected:!!n.selected
+    })).filter(n=>n.rowId):[]
+  };
+}
+let sequencer=mkSequencerState();
 /* tabs → views → rows. `views` is a live alias of the ACTIVE tab's views;
    row/group refs resolve across ALL tabs. */
 let tabs = [];
@@ -1100,7 +1164,7 @@ function envOf(row){
   if(!row||!row.adsr) return g; const o=row.adsr;
   return { a:o.a??g.a, d:o.d??g.d, s:o.s??g.s, r:o.r??g.r };
 }
-function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
+function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   ensureAudio();
   const ex=voices.get(key);
   if(ex){
@@ -1135,9 +1199,11 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100){
     const o=actx.createOscillator(); o.type=wv; o.frequency.value=f;
     o.connect(g); o.start(); oscs.push(o);
   }
-  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder});
+  const source=(meta&&meta.source)||'live';
+  voices.set(key,{oscs,g,f,logf:Math.log2(f),row,padKey:padKey||null,sus:false,ord:++voiceOrder,source});
   noteHist.push({f}); if(noteHist.length>8) noteHist.shift();
   midiNoteOn(key,f,Math.max(1,Math.min(127,Math.round(+midiVelocity||100))));
+  if(source!=='sequencer') seqCaptureStart(key,row,padKey,velocity);
 }
 function stopVoice(key,silent){
   const v=voices.get(key); if(!v) return;
@@ -1148,6 +1214,7 @@ function stopVoice(key,silent){
   v.g.gain.exponentialRampToValueAtTime(0.0008,t+env.r);
   for(const o of v.oscs) o.stop(t+env.r+0.05);
   voices.delete(key);
+  if(v.source!=='sequencer') seqCaptureStop(key);
   if(!silent){ drawAll(); updateReadout(); }
 }
 let shiftSus=false, ledSus=false, sustainOn=false;
@@ -1464,9 +1531,8 @@ function harmonicChordMatch(voicesArr){
     members:best.members
   };
 }
-function detectActiveChord(){
-  if(voices.size<3) return '';
-  const arr=[...voices.entries()].map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
+function detectChordFromArray(arr){
+  if(!arr||arr.length<3) return '';
   const harmonic=harmonicChordMatch(arr);
   if(harmonic) return harmonic;
   const pcs=[...new Set(arr.map(v=>pitchClassOfFreq(v.v.f)))];
@@ -1495,6 +1561,11 @@ function detectActiveChord(){
   const slash=bassPc!==best.rootPc?'/'+PC_SHARP[bassPc]:'';
   const shortName=best.def.symbol?(PC_SHARP[best.rootPc]+best.def.symbol):(PC_SHARP[best.rootPc]+' '+best.def.title);
   return {name:shortName+slash,title:best.def.title,err:best.err,exact:best.err<=1,members:best.members};
+}
+function detectActiveChord(){
+  if(voices.size<3) return '';
+  const arr=[...voices.entries()].map(([key,v])=>({key,v})).sort((a,b)=>a.v.f-b.v.f);
+  return detectChordFromArray(arr);
 }
 function identifyActiveChord(){
   const chord=detectActiveChord();
@@ -1721,6 +1792,9 @@ function rebuild(){
       if(!padChar.get(k).includes(bindLabel(ch))) padChar.get(k).push(bindLabel(ch));
     }
   }
+  sequencer.notes=sequencer.notes.filter(n=>findRow(n.rowId));
+  for(const n of sequencer.notes) seqNormalizeNote(n);
+  seqEnsureView();
   document.getElementById('slBtn').classList.toggle('toggledOn',!settings.slidersHidden);
   document.getElementById('hdrBtn').classList.toggle('toggledOn',!document.body.classList.contains('hideHeaders'));
   document.getElementById('oscBtn').classList.toggle('toggledOn',!!settings.oscOn);
@@ -2464,7 +2538,7 @@ function drawView(v){
     drawPinnedRuler(v);
   }
 }
-function drawAll(){ for(const v of views) drawView(v); }
+function drawAll(){ for(const v of views) drawView(v); seqDraw(); }
 function drawGrid(v){
   const ctx=v.ctx, A4=settings.A4, W=v.W, H=v.H, rh=v.rh;
   const semis=(v.xMax-v.xMin)*12, semiPx=W/Math.max(semis,1e-9);
@@ -3145,6 +3219,18 @@ function refreshArmUI(){
 document.addEventListener('keydown',e=>{
   if(e.target.matches('input,textarea,select')) return;
   if(modalBack.classList.contains('open')){ if(e.key==='Escape') closeModal(); return; }
+  if(sequencer.enabled&&(e.key==='Delete'||e.key==='Backspace')){
+    if(seqSelectedNotes().length){
+      e.preventDefault();
+      seqDeleteSelected();
+      return;
+    }
+  }
+  if(sequencer.enabled&&e.code==='Space'&&!assignMode){
+    e.preventDefault();
+    seqTogglePlayback();
+    return;
+  }
   if(e.key==='Shift'){
     if(assignMode){ pendingShift=true; if(pendingPad) drawAll(); }
     else { shiftSus=true; updateSustain(); }
@@ -3255,6 +3341,7 @@ function closeTab(t){
 
 /* ================= toolbar ================= */
 const spawnBtn=document.getElementById('spawnBtn'), assignBtn=document.getElementById('assignBtn');
+const seqBtn=document.getElementById('seqBtn');
 const newBtn=document.getElementById('newBtn'), saveBtn=document.getElementById('saveBtn'),
       loadBtn=document.getElementById('loadBtn'), shareBtn=document.getElementById('shareBtn'),
       sn=document.getElementById('saveName');
@@ -3287,6 +3374,7 @@ document.getElementById('slBtn').onclick=()=>{
   document.getElementById('slBtn').classList.toggle('toggledOn',!settings.slidersHidden);
   rebuild();
 };
+seqBtn.onclick=()=>{ seqSetEnabled(!sequencer.enabled); scheduleAutosave(); scheduleGeom(); };
 document.getElementById('oscBtn').onclick=()=>{
   setOscilloscopeEnabled(!settings.oscOn);
 };
@@ -3416,6 +3504,463 @@ vthumb.addEventListener('pointerdown',dragWindow(e=>{
   view.yScroll=fr*maxS; scheduleGeom();
 }));
 
+/* ================= sequencer ================= */
+const seqShelf=document.getElementById('seqShelf');
+const seqCanvas=document.getElementById('seqCanvas');
+const seqMeta=document.getElementById('seqMeta');
+const seqScroll=document.getElementById('seqScroll');
+const seqBpm=document.getElementById('seqBpm');
+const seqBars=document.getElementById('seqBars');
+const seqSnapSel=document.getElementById('seqSnap');
+const seqQuantizeRec=document.getElementById('seqQuantizeRec');
+const seqPlayBtn=document.getElementById('seqPlay');
+const seqStopBtn=document.getElementById('seqStop');
+const seqRecBtn=document.getElementById('seqRec');
+const seqState={
+  playing:false,startCtx:0,startBeat:0,nextBeat:0,scheduler:0,
+  timers:new Set(), capture:new Map(), recordArmed:false
+};
+const seqUi={gutter:136,drag:null,lastW:0,lastH:0,lastHit:null};
+let seqId=1;
+function seqTotalBeats(){ return Math.max(1,sequencer.bars*sequencer.timeSigNum); }
+function seqSnapStep(){
+  const m={'1/4':1,'1/8':0.5,'1/16':0.25,'1/32':0.125};
+  return m[sequencer.snapDiv]||0.25;
+}
+function seqRoundToSnap(beat){ const s=seqSnapStep(); return Math.round(beat/s)*s; }
+function seqClamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function seqRows(){ return allRows(); }
+function seqRowByLane(lane){ const rows=seqRows(); return rows[Math.max(0,Math.min(rows.length-1,lane))]||null; }
+function seqNoteFreq(n){
+  const r=findRow(n.rowId);
+  if(!r||!r._f0) return null;
+  return r._f0*n.mult;
+}
+function seqNormalizeNote(n){
+  n.startBeat=seqClamp(n.startBeat,0,seqTotalBeats()-SEQ_MIN_DUR_BEATS);
+  n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,Math.min(seqTotalBeats(),n.durationBeats));
+  if(n.startBeat+n.durationBeats>seqTotalBeats()) n.durationBeats=seqTotalBeats()-n.startBeat;
+  if(n.durationBeats<SEQ_MIN_DUR_BEATS) n.durationBeats=SEQ_MIN_DUR_BEATS;
+}
+function seqEnsureView(){
+  const total=seqTotalBeats();
+  sequencer.playheadBeat=seqClamp(sequencer.playheadBeat,0,total);
+  sequencer.viewSpanBeats=seqClamp(sequencer.viewSpanBeats,1,total);
+  const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat,0,maxStart);
+}
+function seqSelectOnly(id){
+  sequencer.notes.forEach(n=>n.selected=(n.id===id));
+}
+function seqClearSelection(){ sequencer.notes.forEach(n=>n.selected=false); }
+function seqSelectedNotes(){ return sequencer.notes.filter(n=>n.selected); }
+function seqDeleteSelected(){
+  const before=sequencer.notes.length;
+  sequencer.notes=sequencer.notes.filter(n=>!n.selected);
+  if(sequencer.notes.length!==before){ scheduleAutosave(); seqDraw(); }
+}
+function seqEnsurePlayheadVisible(){
+  seqEnsureView();
+  if(sequencer.playheadBeat<sequencer.viewStartBeat) sequencer.viewStartBeat=sequencer.playheadBeat;
+  if(sequencer.playheadBeat>sequencer.viewStartBeat+sequencer.viewSpanBeats){
+    sequencer.viewStartBeat=sequencer.playheadBeat-sequencer.viewSpanBeats;
+  }
+  seqEnsureView();
+}
+function seqNowBeat(ctxNow=null){
+  if(!seqState.playing||!actx) return sequencer.playheadBeat;
+  const t=(ctxNow==null?actx.currentTime:ctxNow)-seqState.startCtx;
+  return seqState.startBeat + (t*sequencer.tempoBpm/60);
+}
+function seqPlayheadMod(beat){
+  const total=seqTotalBeats();
+  let b=beat%total;
+  if(b<0) b+=total;
+  return b;
+}
+function seqApplyQuantize(targets=null){
+  const list=(targets&&targets.length)?targets:sequencer.notes;
+  const snap=seqSnapStep();
+  for(const n of list){
+    n.startBeat=Math.max(0,Math.round(n.startBeat/snap)*snap);
+    n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,Math.round(n.durationBeats/snap)*snap);
+    seqNormalizeNote(n);
+  }
+  seqDraw();
+}
+function seqAddNote(note){
+  const n={
+    id:'sn'+(seqId++), rowId:note.rowId, mult:Math.max(1e-6,+note.mult||1),
+    startBeat:Math.max(0,+note.startBeat||0),
+    durationBeats:Math.max(SEQ_MIN_DUR_BEATS,+note.durationBeats||0.25),
+    velocity:Math.max(0.05,Math.min(1,+note.velocity||1)),
+    selected:!!note.selected
+  };
+  seqNormalizeNote(n);
+  sequencer.notes.push(n);
+  return n;
+}
+function seqStopPlayback(resetPlayhead=false){
+  seqState.playing=false;
+  if(seqState.scheduler){ clearInterval(seqState.scheduler); seqState.scheduler=0; }
+  for(const t of seqState.timers) clearTimeout(t);
+  seqState.timers.clear();
+  for(const k of [...voices.keys()]) if(k.startsWith('sq:')) stopVoice(k,true);
+  if(resetPlayhead) sequencer.playheadBeat=0;
+  seqPlayBtn.classList.remove('on');
+  seqDraw();
+}
+function seqTriggerNote(note,when,startAbsBeat){
+  const now=actx?actx.currentTime:0;
+  const delay=Math.max(0,(when-now)*1000);
+  const gate=Math.max(0.03, (60/sequencer.tempoBpm)*note.durationBeats*0.98);
+  const tk=setTimeout(()=>{
+    if(!seqState.playing) return;
+    const row=findRow(note.rowId);
+    if(!row||!row._f0||row.mute) return;
+    const f=row._f0*note.mult;
+    touchRow(row,f,'*'+fmtNum(note.mult));
+    const vk='sq:'+note.id+':'+Math.round(startAbsBeat*1000);
+    startVoice(vk,f,row,row.id+'|'+note.mult,note.velocity,Math.round(note.velocity*127),{source:'sequencer'});
+    const tkOff=setTimeout(()=>releaseVoice(vk),gate*1000);
+    seqState.timers.add(tkOff);
+  },delay);
+  seqState.timers.add(tk);
+}
+function seqScheduleWindow(fromAbs,toAbs){
+  const total=seqTotalBeats();
+  for(const note of sequencer.notes){
+    const base=seqClamp(note.startBeat,0,total-SEQ_MIN_DUR_BEATS);
+    const n0=Math.floor((fromAbs-base)/total)-1;
+    for(let n=n0;n<n0+4;n++){
+      const startAbs=base+n*total;
+      if(startAbs<fromAbs-1e-9||startAbs>=toAbs-1e-9) continue;
+      const when=seqState.startCtx + (startAbs-seqState.startBeat)*60/sequencer.tempoBpm;
+      seqTriggerNote(note,when,startAbs);
+    }
+  }
+}
+function seqTick(){
+  if(!seqState.playing||!actx) return;
+  const lookAhead=0.16;
+  const now=actx.currentTime;
+  const from=seqState.nextBeat;
+  const to=seqNowBeat(now+lookAhead);
+  seqScheduleWindow(from,to);
+  seqState.nextBeat=to;
+  sequencer.playheadBeat=seqPlayheadMod(seqNowBeat(now));
+  seqEnsurePlayheadVisible();
+  seqDraw();
+}
+function seqStartPlayback(){
+  ensureAudio();
+  seqEnsureView();
+  const now=actx.currentTime;
+  seqState.playing=true;
+  seqState.startCtx=now;
+  seqState.startBeat=sequencer.playheadBeat;
+  seqState.nextBeat=seqState.startBeat;
+  seqPlayBtn.classList.add('on');
+  seqTick();
+  if(seqState.scheduler) clearInterval(seqState.scheduler);
+  seqState.scheduler=setInterval(seqTick,25);
+}
+function seqTogglePlayback(){
+  if(seqState.playing) seqStopPlayback(false);
+  else seqStartPlayback();
+}
+function seqCaptureStart(key,row,padKey,velocity=1){
+  if(!seqState.recordArmed||!row||!padKey) return;
+  const m=String(padKey).match(/^(.+)\|(.+)$/);
+  if(!m) return;
+  if(!seqState.playing) seqStartPlayback();
+  const total=seqTotalBeats();
+  let beat=seqPlayheadMod(seqNowBeat());
+  if(sequencer.quantizeRec) beat=seqRoundToSnap(beat);
+  seqState.capture.set(key,{rowId:row.id,mult:Math.max(1e-6,+m[2]||1),startBeat:beat,velocity});
+  const maxStart=Math.max(0,total-SEQ_MIN_DUR_BEATS);
+  if(beat>maxStart) seqState.capture.get(key).startBeat=maxStart;
+}
+function seqCaptureStop(key){
+  const st=seqState.capture.get(key);
+  if(!st) return;
+  seqState.capture.delete(key);
+  const total=seqTotalBeats();
+  let end=seqPlayheadMod(seqNowBeat());
+  if(end<st.startBeat) end+=total;
+  let dur=Math.max(SEQ_MIN_DUR_BEATS,end-st.startBeat);
+  if(sequencer.quantizeRec){
+    const q=seqSnapStep();
+    dur=Math.max(q,Math.round(dur/q)*q);
+  }
+  if(st.startBeat+dur>total) dur=total-st.startBeat;
+  const note=seqAddNote({rowId:st.rowId,mult:st.mult,startBeat:st.startBeat,durationBeats:dur,velocity:st.velocity,selected:false});
+  seqNormalizeNote(note);
+  scheduleAutosave();
+  seqDraw();
+}
+function seqChordFromNotes(notes){
+  const arr=notes.map(n=>{
+    const f=seqNoteFreq(n);
+    return f?{key:n.id,v:{f,padKey:n.id}}:null;
+  }).filter(Boolean).sort((a,b)=>a.v.f-b.v.f);
+  return detectChordFromArray(arr);
+}
+function seqDraw(){
+  if(!seqCanvas) return;
+  seqEnsureView();
+  const w=seqCanvas.clientWidth||1, h=seqCanvas.clientHeight||1;
+  const dpr=window.devicePixelRatio||1;
+  if(seqCanvas.width!==Math.round(w*dpr)||seqCanvas.height!==Math.round(h*dpr)){
+    seqCanvas.width=Math.round(w*dpr); seqCanvas.height=Math.round(h*dpr);
+  }
+  seqUi.lastW=w; seqUi.lastH=h;
+  const ctx=seqCanvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#0b111a'; ctx.fillRect(0,0,w,h);
+  const rows=seqRows();
+  const total=seqTotalBeats();
+  const x0=seqUi.gutter, x1=w-6, laneW=Math.max(1,x1-x0);
+  const lanes=Math.max(1,rows.length);
+  const laneH=h/lanes;
+  const b0=sequencer.viewStartBeat, b1=sequencer.viewStartBeat+sequencer.viewSpanBeats;
+  const beatToX=b=>x0+(b-b0)/(b1-b0)*laneW;
+  const yForRow=id=>{
+    const idx=Math.max(0,rows.findIndex(r=>r.id===id));
+    return idx*laneH;
+  };
+  const snap=seqSnapStep();
+  for(let bi=Math.floor(b0/snap); bi<=Math.ceil(b1/snap); bi++){
+    const b=bi*snap;
+    const x=beatToX(b);
+    const major=Math.abs((b%1+1)%1)<1e-6;
+    ctx.strokeStyle=major?'rgba(130,152,188,.42)':'rgba(80,98,128,.22)';
+    ctx.lineWidth=major?1.2:1;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+  }
+  for(let i=0;i<lanes;i++){
+    const y=i*laneH;
+    const row=rows[i];
+    ctx.fillStyle=i%2?'rgba(20,29,42,.35)':'rgba(17,25,36,.48)';
+    ctx.fillRect(0,y,x0,laneH);
+    if(row){
+      ctx.fillStyle=row.color||'#5aa9e6';
+      ctx.fillRect(0,y+1,4,Math.max(1,laneH-2));
+      ctx.fillStyle='#b8c5d9';
+      ctx.font='600 11px system-ui';
+      ctx.textAlign='left'; ctx.textBaseline='middle';
+      ctx.fillText(row.label||row.id,8,y+laneH/2);
+    }
+    ctx.strokeStyle='rgba(75,94,121,.32)';
+    ctx.beginPath(); ctx.moveTo(0,y+.5); ctx.lineTo(w,y+.5); ctx.stroke();
+  }
+  seqUi.lastHit=[];
+  for(const n of sequencer.notes){
+    const y=yForRow(n.rowId)+2;
+    const hh=Math.max(8,laneH-4);
+    const x=beatToX(n.startBeat);
+    const xEnd=beatToX(n.startBeat+n.durationBeats);
+    if(xEnd<x0||x>x1) continue;
+    const f=seqNoteFreq(n)||440;
+    const hue=((Math.log2(f)%1+1)%1)*360;
+    ctx.fillStyle=`hsl(${hue.toFixed(1)} 65% 58% / 0.88)`;
+    ctx.fillRect(Math.max(x0,x),y,Math.max(3,xEnd-x),hh);
+    ctx.strokeStyle=n.selected?'#ffe39e':'rgba(10,16,24,.75)';
+    ctx.lineWidth=n.selected?2:1;
+    ctx.strokeRect(Math.max(x0,x)+.5,y+.5,Math.max(2,xEnd-x)-1,hh-1);
+    seqUi.lastHit.push({n,x:Math.max(x0,x),xEnd:Math.max(x0+3,xEnd),y,yEnd:y+hh});
+  }
+  const chordTags=[];
+  for(const n of sequencer.notes){
+    const b=n.startBeat;
+    if(b<b0||b>b1) continue;
+    const active=sequencer.notes.filter(o=>o.startBeat<=b+1e-6&&(o.startBeat+o.durationBeats)>=b+1e-6);
+    const ch=seqChordFromNotes(active);
+    if(ch) chordTags.push({beat:b,name:ch.name,members:new Set(ch.members)});
+  }
+  const seen=new Set();
+  let ty=14;
+  for(const t of chordTags){
+    const key=t.beat.toFixed(4)+'|'+t.name;
+    if(seen.has(key)) continue;
+    seen.add(key);
+    const x=beatToX(t.beat);
+    if(x<x0+20||x>x1-20) continue;
+    const txt=t.name;
+    ctx.font='10px monospace';
+    const tw=Math.min(120,ctx.measureText(txt).width+8);
+    const tx=seqClamp(x-tw/2,x0+2,x1-tw-2);
+    ctx.fillStyle='rgba(10,16,22,.86)';
+    ctx.fillRect(tx,ty,tw,14);
+    ctx.strokeStyle='rgba(79,209,224,.8)'; ctx.strokeRect(tx+.5,ty+.5,tw-1,13);
+    ctx.fillStyle='rgba(145,233,247,.96)';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(txt,tx+tw/2,ty+7);
+    ty=ty>24?12:26;
+  }
+  const ph=beatToX(sequencer.playheadBeat);
+  ctx.strokeStyle='rgba(255,160,40,.95)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(ph,0); ctx.lineTo(ph,h); ctx.stroke();
+  ctx.fillStyle='rgba(255,160,40,.95)';
+  ctx.beginPath(); ctx.moveTo(ph-5,0); ctx.lineTo(ph+5,0); ctx.lineTo(ph,7); ctx.closePath(); ctx.fill();
+  const sel=seqSelectedNotes();
+  let chordTxt='';
+  if(sel.length>=3){
+    const ch=seqChordFromNotes(sel);
+    if(ch) chordTxt=' · sel: '+ch.name+(ch.exact?'':' ~'+ch.err.toFixed(1)+'c');
+  }
+  seqMeta.textContent=`${sequencer.notes.length} notes · ${sequencer.timeSigNum}/${sequencer.timeSigDen} · ${sequencer.tempoBpm} BPM${seqState.playing?' · ▶':''}${seqState.recordArmed?' · REC':''}${chordTxt}`;
+  const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
+  seqScroll.value=maxStart>0?String(sequencer.viewStartBeat/maxStart):'0';
+}
+function seqHitTest(px,py){
+  for(let i=seqUi.lastHit.length-1;i>=0;i--){
+    const h=seqUi.lastHit[i];
+    if(px<h.x||px>h.xEnd||py<h.y||py>h.yEnd) continue;
+    const edge=Math.min(Math.abs(px-h.x),Math.abs(px-h.xEnd));
+    const mode=edge<=6?(Math.abs(px-h.x)<=Math.abs(px-h.xEnd)?'resizeL':'resizeR'):'move';
+    return {note:h.n,mode};
+  }
+  return null;
+}
+function seqCanvasBeatFromX(x){
+  const x0=seqUi.gutter, x1=Math.max(x0+1,seqUi.lastW-6);
+  const fr=(seqClamp(x,x0,x1)-x0)/(x1-x0);
+  return sequencer.viewStartBeat + fr*sequencer.viewSpanBeats;
+}
+function seqLaneFromY(y){
+  const rows=seqRows();
+  const laneH=seqUi.lastH/Math.max(1,rows.length);
+  return Math.max(0,Math.min(rows.length-1,Math.floor(y/Math.max(1,laneH))));
+}
+function seqSyncControls(){
+  seqBpm.value=String(sequencer.tempoBpm);
+  seqBars.value=String(sequencer.bars);
+  seqSnapSel.value=sequencer.snapDiv;
+  seqQuantizeRec.checked=sequencer.quantizeRec;
+  seqRecBtn.classList.toggle('on',seqState.recordArmed);
+}
+function seqSetEnabled(on){
+  sequencer.enabled=!!on;
+  document.body.classList.toggle('seqOn',sequencer.enabled);
+  document.getElementById('seqBtn').classList.toggle('toggledOn',sequencer.enabled);
+  seqEnsureView();
+  seqSyncControls();
+  seqDraw();
+}
+function seqResetWorkspace(enabled=false){
+  seqStopPlayback(false);
+  sequencer=mkSequencerState({enabled});
+  seqState.capture.clear();
+  seqState.recordArmed=false;
+  seqSyncControls();
+  seqSetEnabled(enabled);
+}
+seqCanvas.addEventListener('contextmenu',e=>e.preventDefault());
+seqCanvas.addEventListener('pointerdown',e=>{
+  if(!sequencer.enabled) return;
+  e.preventDefault();
+  const r=seqCanvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  const hit=seqHitTest(x,y);
+  const beat=seqCanvasBeatFromX(x);
+  const lane=seqLaneFromY(y);
+  const row=seqRowByLane(lane);
+  if((e.button===2||e.ctrlKey)&&hit){
+    sequencer.notes=sequencer.notes.filter(n=>n!==hit.note);
+    seqDraw(); scheduleAutosave();
+    return;
+  }
+  if(hit){
+    if(e.shiftKey) hit.note.selected=!hit.note.selected;
+    else seqSelectOnly(hit.note.id);
+    seqUi.drag={kind:hit.mode,note:hit.note,startBeat:beat,startStart:hit.note.startBeat,startDur:hit.note.durationBeats,startRowId:hit.note.rowId,startX:x,startY:y};
+  } else if(row&&x>=seqUi.gutter){
+    if(!e.shiftKey) seqClearSelection();
+    const mult=(row._f0&&row.lastFreq)?Math.max(1e-6,row.lastFreq/row._f0):1;
+    const n=seqAddNote({rowId:row.id,mult,startBeat:beat,durationBeats:seqSnapStep(),selected:true});
+    seqUi.drag={kind:'create',note:n,startBeat:beat,startStart:n.startBeat,startDur:n.durationBeats,startX:x,startY:y};
+  } else {
+    if(!e.shiftKey) seqClearSelection();
+  }
+  seqDraw();
+  try{ seqCanvas.setPointerCapture(e.pointerId); }catch(err){}
+});
+seqCanvas.addEventListener('pointermove',e=>{
+  if(!seqUi.drag) return;
+  const r=seqCanvas.getBoundingClientRect();
+  const x=e.clientX-r.left, y=e.clientY-r.top;
+  const beat=seqCanvasBeatFromX(x);
+  const d=seqUi.drag, n=d.note;
+  if(!n) return;
+  if(d.kind==='create'){
+    const b0=d.startBeat, b1=beat;
+    n.startBeat=Math.max(0,Math.min(b0,b1));
+    n.durationBeats=Math.max(seqSnapStep(),Math.abs(b1-b0));
+  } else if(d.kind==='move'){
+    const delta=beat-d.startBeat;
+    n.startBeat=d.startStart+delta;
+    const rows=seqRows();
+    const lane=seqLaneFromY(y);
+    const nr=rows[lane];
+    if(nr&&nr.id!==n.rowId){
+      const old=findRow(d.startRowId)||findRow(n.rowId);
+      const oldF=(old&&old._f0)?old._f0*n.mult:null;
+      n.rowId=nr.id;
+      if(oldF&&nr._f0) n.mult=Math.max(1e-6,oldF/nr._f0);
+    }
+  } else if(d.kind==='resizeL'){
+    const edge=d.startStart+d.startDur;
+    n.startBeat=Math.min(edge-SEQ_MIN_DUR_BEATS,d.startStart+(beat-d.startBeat));
+    n.durationBeats=edge-n.startBeat;
+  } else if(d.kind==='resizeR'){
+    n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,d.startDur+(beat-d.startBeat));
+  }
+  if(n.startBeat<0){ n.durationBeats=Math.max(SEQ_MIN_DUR_BEATS,n.durationBeats+n.startBeat); n.startBeat=0; }
+  seqNormalizeNote(n);
+  seqDraw();
+});
+function seqEndDrag(){
+  if(!seqUi.drag) return;
+  const n=seqUi.drag.note;
+  if(n){
+    n.startBeat=seqRoundToSnap(n.startBeat);
+    n.durationBeats=Math.max(seqSnapStep(),seqRoundToSnap(n.durationBeats));
+    seqNormalizeNote(n);
+  }
+  seqUi.drag=null;
+  scheduleAutosave();
+  seqDraw();
+}
+seqCanvas.addEventListener('pointerup',seqEndDrag);
+seqCanvas.addEventListener('pointercancel',seqEndDrag);
+seqCanvas.addEventListener('dblclick',e=>{
+  if(!sequencer.enabled) return;
+  const r=seqCanvas.getBoundingClientRect();
+  const x=e.clientX-r.left;
+  if(x<seqUi.gutter) return;
+  sequencer.playheadBeat=seqClamp(seqCanvasBeatFromX(x),0,seqTotalBeats());
+  seqDraw();
+});
+seqPlayBtn.onclick=seqTogglePlayback;
+seqStopBtn.onclick=()=>{ seqStopPlayback(false); sequencer.playheadBeat=0; seqEnsurePlayheadVisible(); seqDraw(); };
+seqRecBtn.onclick=()=>{ seqState.recordArmed=!seqState.recordArmed; seqSyncControls(); seqDraw(); };
+seqBpm.onchange=e=>{ sequencer.tempoBpm=Math.max(20,Math.min(320,Math.round(+e.target.value||120))); if(seqState.playing){ seqStopPlayback(false); seqStartPlayback(); } scheduleAutosave(); seqDraw(); };
+seqBars.onchange=e=>{ sequencer.bars=Math.max(1,Math.min(128,Math.round(+e.target.value||4))); seqEnsureView(); scheduleAutosave(); seqDraw(); };
+seqSnapSel.onchange=e=>{ sequencer.snapDiv=e.target.value; scheduleAutosave(); seqDraw(); };
+seqQuantizeRec.onchange=e=>{ sequencer.quantizeRec=e.target.checked; scheduleAutosave(); };
+document.getElementById('seqQuantize').onclick=()=>{ const sel=seqSelectedNotes(); seqApplyQuantize(sel.length?sel:null); scheduleAutosave(); };
+document.getElementById('seqZoomIn').onclick=()=>{ sequencer.viewSpanBeats=Math.max(1,sequencer.viewSpanBeats/1.5); seqEnsureView(); scheduleAutosave(); seqDraw(); };
+document.getElementById('seqZoomOut').onclick=()=>{ sequencer.viewSpanBeats=Math.min(seqTotalBeats(),sequencer.viewSpanBeats*1.5); seqEnsureView(); scheduleAutosave(); seqDraw(); };
+seqScroll.oninput=e=>{
+  const total=seqTotalBeats();
+  const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
+  sequencer.viewStartBeat=maxStart*(+e.target.value||0);
+  scheduleAutosave();
+  seqDraw();
+};
+
 /* ================= modals ================= */
 const modalBack=document.getElementById('modalBack'), modalBody=document.getElementById('modalBody');
 let modalCloseHook=null;
@@ -3446,6 +3991,7 @@ function openHelpModal(){
   const topics=[
    ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive. While sustain is on, retriggering the same pad toggles that sustained voice off.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
    ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Rulers and range bars stay pinned for every visible view, then are pushed away by the next view.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
+   ['Getting started','sequencer','Sequencer shelf','<h3>Sequencer shelf (MVP)</h3><p>Use the toolbar <b>Seq</b> toggle to open the bottom shelf sequencer. The current MVP uses a row-lane timeline: x=time, y=rows, and note colours reflect pitch.</p><ul><li><b>Play / Stop</b> controls transport. Space also toggles play.</li><li><b>Rec</b> arms capture of live pad/binding notes into timeline notes.</li><li><b>Snap</b> sets grid division for editing and quantization.</li><li><b>Quantize rec</b> snaps captured note starts/durations to the selected grid.</li><li>Drag in empty space to create notes; drag notes to move; drag note edges to resize; Delete removes selected notes.</li><li>Double-click sets playhead. Zoom and range controls navigate longer patterns.</li></ul><p>Sequencer notes store row+ratio targets, so they follow row retuning and group-driven tuning changes.</p>'],
    ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
    ['Getting started','projects','Projects & sharing','<h3>Projects &amp; sharing</h3><p><b>Save</b> stores named projects in this browser and thumbnails their current canvas. <b>Load</b> opens the project browser. <b>New</b> starts a small blank scene.</p><p><b>Share</b> compresses the workspace into a URL fragment. Settings also provides raw JSON export/import and the project browser supports files. The automatic session restore is separate from named saves.</p>'],
@@ -3488,6 +4034,7 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
+   ['24.0','Unified chord workflow',['Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.','Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.','Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.','Global settings gained chord-match tolerance (average cents) for controlling when approximate names appear.','Chord arcs gained collision-aware labels and cyan member highlighting for recognized notes.']],
    ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
    ['21.4','Interval/readout & cloud polish',['Interval readout gained reduced rational ratios with cents+octave formatting and exact-vs-approx naming.','Cloud Y-curve edits refresh the canvas while editing row settings.','Custom partial preset controls and cloud a-max quick presets were refined.']],
@@ -3516,11 +4063,11 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
-      <li><b>Shared chord engine</b> — Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.</li>
-      <li><b>Explicit ratio voicing workflow</b> — Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.</li>
-      <li><b>Harmonic-first identification</b> — Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.</li>
-      <li><b>Adjustable match tolerance</b> — Global settings now include chord-match tolerance (average cents) for controlling when approximate names appear.</li>
-      <li><b>Chord-aware canvas overlays</b> — Chord arcs now use collision-aware label placement, plus cyan member highlighting to distinguish notes included in the recognized chord from extra notes.</li>
+      <li><b>MVP sequencer shelf</b> — Added a new bottom sequencer panel, toggled by <b>Seq</b> in the toolbar.</li>
+      <li><b>Transport + playhead</b> — Added Play/Stop controls, draggable playhead behavior, keyboard Space toggle, and timeline zoom/scroll navigation.</li>
+      <li><b>Timeline note editing</b> — Added note creation, drag move, edge resize, selection, delete, and quantize actions on a row-lane timeline.</li>
+      <li><b>Real-time capture</b> — Added record-armed capture from live played notes with optional grid quantization.</li>
+      <li><b>Chord tags on timeline</b> — Sequencer now highlights recognized simultaneities with chord labels and selected-note chord readout.</li>
     </ul>
     <div class="mhelp" style="margin-left:18px">This latest release note is shown once for each ScaleLab version.</div>
     <section class="releaseHistory"><h3>Earlier versions</h3>
@@ -4069,6 +4616,9 @@ function openBindingsModal(){
 
 /* ================= workspace export / import ================= */
 function importWSSafe(txt){
+  seqStopPlayback(false);
+  seqState.capture.clear();
+  seqState.recordArmed=false;
   const d=JSON.parse(txt);
   if(!d||!Array.isArray(d.rows)) throw new Error('not a workspace JSON');
   const rowObjs=d.rows.map(o=>mkRow(o));
@@ -4139,6 +4689,15 @@ function importWSSafe(txt){
   }
   if(master) master.gain.value=synth.vol*0.9;
   ensureAnalyser();
+  sequencer=mkSequencerState(d.sequencer||{});
+  seqId=1;
+  for(const n of sequencer.notes){
+    const m=String(n.id||'').match(/^sn(\d+)$/);
+    if(m) seqId=Math.max(seqId,+m[1]+1);
+    n.selected=false;
+  }
+  seqSyncControls();
+  seqSetEnabled(sequencer.enabled);
   spawnTemplate=d.spawnTemplate?rowTemplateFrom(d.spawnTemplate):spawnTemplate;
   ensureSpawnTemplate();
   bindings=new Map((d.bindings||[])
@@ -4164,6 +4723,12 @@ function exportWS(){
       usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,
       adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
+    sequencer:{
+      enabled:sequencer.enabled, tempoBpm:sequencer.tempoBpm, timeSigNum:sequencer.timeSigNum, timeSigDen:sequencer.timeSigDen,
+      bars:sequencer.bars, viewMode:'rows', snapDiv:sequencer.snapDiv, quantizeRec:sequencer.quantizeRec,
+      playheadBeat:sequencer.playheadBeat, viewStartBeat:sequencer.viewStartBeat, viewSpanBeats:sequencer.viewSpanBeats,
+      notes:sequencer.notes.map(n=>({id:n.id,rowId:n.rowId,mult:n.mult,startBeat:n.startBeat,durationBeats:n.durationBeats,velocity:n.velocity}))
+    },
     spawnTemplate:spawnTemplate?rowTemplateFrom(spawnTemplate):null
   },null,1);
 }
@@ -4465,6 +5030,7 @@ function doLoadProject(name){
 }
 function doLoadDemo(){
   buildDemoTabs();
+  seqResetWorkspace(false);
   setActiveProject('Demo');
   historyReplaceClean(); closeModal();
   renderTabbar(); rebuild();
@@ -4473,6 +5039,7 @@ function doLoadDemo(){
 function doNewProject(){
   releaseAll();
   buildBlankTabs();
+  seqResetWorkspace(false);
   setActiveProject('');
   historyReplaceClean();
   noteHist.length=0;
@@ -4666,6 +5233,7 @@ spawnBtn.innerHTML=ic('spawn')+' Spawn';
 assignBtn.innerHTML=ic('keys')+' Assign';
 document.getElementById('hdrBtn').innerHTML=ic('rows')+' Rows';
 document.getElementById('slBtn').innerHTML=ic('sliders')+' Sliders';
+seqBtn.innerHTML=ic('seq')+' Seq';
 document.getElementById('oscBtn').innerHTML=ic('scope')+' Scope';
 document.getElementById('helpBtn').innerHTML=ic('help')+' Help';
 document.getElementById('setBtn').innerHTML=ic('gear');
@@ -4673,6 +5241,7 @@ document.getElementById('hdrBtn').classList.toggle('toggledOn',!document.body.cl
 document.getElementById('slBtn').classList.toggle('toggledOn',!settings.slidersHidden);
 document.getElementById('oscBtn').classList.toggle('toggledOn',!!settings.oscOn);
 document.getElementById('oscScope').style.display=settings.oscOn?'block':'none';
+seqSetEnabled(sequencer.enabled);
 
 function buildDemoTabs(){
   for(const t of tabs) for(const v of t.views) if(v.panel) v.panel.remove();
@@ -4724,6 +5293,7 @@ function buildBlankTabs(){
 
 hint('');
 buildDemoTabs();
+seqResetWorkspace(false);
 ensureSpawnTemplate();
 setActiveProject('Demo');
 renderTabbar();
