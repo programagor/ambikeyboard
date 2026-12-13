@@ -113,12 +113,9 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 #seqCanvas{width:100%;display:block;touch-action:none;background:#0b111a;}
 #seqRange{height:30px;display:flex;align-items:center;gap:6px;padding:0 8px;background:#101823;border-top:1px solid #223044;}
 #seqRange button{padding:2px 7px;font-size:.8rem;line-height:1}
-#seqScroll{flex:1;min-width:0;}
-#seqScroll{-webkit-appearance:none;appearance:none;height:22px;background:#1b2432;border:1px solid #2b3648;border-radius:6px;outline:none;cursor:grab;}
-#seqScroll::-webkit-slider-runnable-track{height:20px;background:transparent;border-radius:4px;}
-#seqScroll::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;margin-top:0;background:var(--accent);border:1px solid #ffc27a;border-radius:4px;}
-#seqScroll::-moz-range-track{height:20px;background:transparent;border-radius:4px;}
-#seqScroll::-moz-range-thumb{width:18px;height:18px;background:var(--accent);border:1px solid #ffc27a;border-radius:4px;}
+#seqScrollTrack{position:relative;flex:1;height:22px;background:#1b2432;border:1px solid #2b3648;border-radius:6px;touch-action:none;}
+#seqScrollSel{position:absolute;top:1px;bottom:1px;background:#ffa02822;border:1px solid var(--accent);border-radius:4px;cursor:grab;touch-action:none;}
+#seqScrollTh1,#seqScrollTh2{position:absolute;top:-1px;bottom:-1px;width:18px;background:var(--accent);border-radius:4px;border:1px solid #ffc27a;cursor:ew-resize;touch-action:none;transform:translateX(-9px);}
 #oscScope{position:absolute;right:10px;bottom:40px;width:280px;height:110px;background:rgba(11,16,24,.78);border:1px solid #2b3648;border-radius:8px;display:none;pointer-events:none;z-index:2200}
 #modalBack{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;display:none;align-items:center;justify-content:center;color:var(--text);}
 #modalBack::backdrop{background:#000a;}
@@ -223,7 +220,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.7</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.8</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -284,7 +281,11 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
   <div id="seqRange">
     <button id="seqZoomOut" title="Zoom out timeline">−</button>
     <button id="seqZoomIn" title="Zoom in timeline">＋</button>
-    <input type="range" id="seqScroll" min="0" max="1" step="0.001" value="0">
+    <div id="seqScrollTrack">
+      <div id="seqScrollSel"></div>
+      <div id="seqScrollTh1"></div>
+      <div id="seqScrollTh2"></div>
+    </div>
   </div>
 </div>
 <div id="statusBar"><span id="hint"></span><span id="interval"></span><span id="readout"></span></div>
@@ -338,7 +339,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.7';
+const APP_VERSION='25.8';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -3619,7 +3620,10 @@ vthumb.addEventListener('pointerdown',dragWindow(e=>{
 const seqShelf=document.getElementById('seqShelf');
 const seqCanvas=document.getElementById('seqCanvas');
 const seqMeta=document.getElementById('seqMeta');
-const seqScroll=document.getElementById('seqScroll');
+const seqScrollTrack=document.getElementById('seqScrollTrack');
+const seqScrollSel=document.getElementById('seqScrollSel');
+const seqScrollTh1=document.getElementById('seqScrollTh1');
+const seqScrollTh2=document.getElementById('seqScrollTh2');
 const seqBpm=document.getElementById('seqBpm');
 const seqBars=document.getElementById('seqBars');
 const seqSnapSel=document.getElementById('seqSnap');
@@ -4120,7 +4124,7 @@ function seqDraw(){
   }
   seqMeta.textContent=`${sequencer.notes.length} notes · ${sequencer.timeSigNum}/${sequencer.timeSigDen} · ${sequencer.tempoBpm} BPM${seqState.playing?' · ▶':''}${seqState.recordArmed?' · REC':''}${chordTxt}`;
   const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
-  seqScroll.value=maxStart>0?String(sequencer.viewStartBeat/maxStart):'0';
+  seqUpdateScrollBar();
   if(seqUi.selectBox){
     const b=seqUi.selectBox;
     ctx.save();
@@ -4373,13 +4377,72 @@ seqQuantizeRec.onchange=e=>{ sequencer.quantizeRec=e.target.checked; scheduleAut
 document.getElementById('seqQuantize').onclick=()=>{ const sel=seqSelectedNotes(); seqApplyQuantize(sel.length?sel:null); scheduleAutosave(); };
 document.getElementById('seqZoomIn').onclick=()=>{ sequencer.viewSpanBeats=Math.max(1,sequencer.viewSpanBeats/1.5); seqEnsureView(); scheduleAutosave(); seqDraw(); };
 document.getElementById('seqZoomOut').onclick=()=>{ sequencer.viewSpanBeats=Math.min(seqTotalBeats(),sequencer.viewSpanBeats*1.5); seqEnsureView(); scheduleAutosave(); seqDraw(); };
-seqScroll.oninput=e=>{
+function seqScrollFracFromX(clientX){
+  const r=seqScrollTrack.getBoundingClientRect();
+  return Math.max(0,Math.min(1,(clientX-r.left)/Math.max(1,r.width)));
+}
+function seqUpdateScrollBar(){
+  if(!seqScrollTrack) return;
   const total=seqTotalBeats();
-  const maxStart=Math.max(0,total-sequencer.viewSpanBeats);
-  sequencer.viewStartBeat=maxStart*(+e.target.value||0);
+  const span=Math.min(total,sequencer.viewSpanBeats);
+  const start=(sequencer.viewStartBeat/total)*100;
+  const width=(span/total)*100;
+  seqScrollSel.style.left=start+'%';
+  seqScrollSel.style.width=width+'%';
+  seqScrollTh1.style.left=start+'%';
+  seqScrollTh2.style.left=(start+width)+'%';
+}
+function seqDragWindow(onMove,onDown){
+  return e=>{
+    e.preventDefault();
+    if(onDown) onDown(e);
+    const move=ev=>{ ev.preventDefault(); onMove(ev); };
+    const finish=()=>{
+      window.removeEventListener('pointermove',move);
+      window.removeEventListener('pointerup',finish);
+      window.removeEventListener('pointercancel',finish);
+      scheduleAutosave();
+    };
+    window.addEventListener('pointermove',move);
+    window.addEventListener('pointerup',finish);
+    window.addEventListener('pointercancel',finish);
+  };
+}
+seqScrollTh1.addEventListener('pointerdown',seqDragWindow(ev=>{
+  const total=seqTotalBeats();
+  const edge=sequencer.viewStartBeat+sequencer.viewSpanBeats;
+  const start=seqScrollFracFromX(ev.clientX)*total;
+  const span=Math.max(1,edge-start);
+  sequencer.viewStartBeat=Math.max(0,Math.min(edge-1,start));
+  sequencer.viewSpanBeats=Math.min(total-sequencer.viewStartBeat,span);
+  seqEnsureView(); seqDraw();
+}));
+seqScrollTh2.addEventListener('pointerdown',seqDragWindow(ev=>{
+  const total=seqTotalBeats();
+  const end=seqScrollFracFromX(ev.clientX)*total;
+  sequencer.viewSpanBeats=Math.max(1,Math.min(total-sequencer.viewStartBeat,end-sequencer.viewStartBeat));
+  seqEnsureView(); seqDraw();
+}));
+let seqWindowDragStart=null;
+seqScrollSel.addEventListener('pointerdown',seqDragWindow(ev=>{
+  const total=seqTotalBeats();
+  const frac=seqScrollFracFromX(ev.clientX);
+  const target=frac*total-seqWindowDragStart.offset;
+  sequencer.viewStartBeat=Math.max(0,Math.min(total-sequencer.viewSpanBeats,target));
+  seqEnsureView(); seqDraw();
+},ev=>{
+  const total=seqTotalBeats();
+  seqWindowDragStart={offset:seqScrollFracFromX(ev.clientX)*total-sequencer.viewStartBeat};
+}));
+seqScrollTrack.addEventListener('pointerdown',ev=>{
+  if(ev.target!==seqScrollTrack) return;
+  const total=seqTotalBeats();
+  const target=seqScrollFracFromX(ev.clientX)*total-sequencer.viewSpanBeats/2;
+  sequencer.viewStartBeat=seqClamp(target,0,total-sequencer.viewSpanBeats);
+  seqEnsureView();
   scheduleAutosave();
   seqDraw();
-};
+});
 
 /* ================= modals ================= */
 const modalBack=document.getElementById('modalBack'), modalBody=document.getElementById('modalBody');
@@ -4483,6 +4546,7 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Horizontal timeline navigation</b> — Sequencer range now uses two resize handles and a draggable window; canvas and sequencer timelines pan with horizontal touchpad gestures, and row headers support vertical wheel scrolling.</li>
       <li><b>Exact-match cyan pads</b> — Cyan chord pad highlights now appear only when a pad's rebuilt frequency exactly matches the currently sounding voice; held/retuned stale pads stay unhighlighted while cursors and chord tags remain accurate.</li>
       <li><b>Reference-only live retuning</b> — Pad presses update <code>lastFreq</code> and dependent rows that directly reference or belong to a group update immediately; unrelated fixed- or absolute-tuned rows no longer transpose.</li>
        <li><b>Live canvas retuning</b> — Sequencer-triggered retuning now changes the originating row F0 and rebuilds its canvas pads, while follower/group rows update from the new live frequency.</li>
@@ -5650,13 +5714,66 @@ window.addEventListener('hashchange',async()=>{
 /* ================= init ================= */
 new ResizeObserver(()=>scheduleGeom()).observe(document.getElementById('cvwrap'));
 document.getElementById('cvwrap').addEventListener('wheel',e=>{
-  if(e.deltaY===0||modalBack.classList.contains('open')) return;
+  if(modalBack.classList.contains('open')) return;
+  if(e.deltaX!==0){
+    e.preventDefault();
+    const units=e.deltaMode===1?16:1;
+    const width=Math.max(1,document.getElementById('cvwrap').clientWidth);
+    for(const v of views){
+      const span=v.xMax-v.xMin;
+      const px=(e.deltaX*units)/width;
+      let shift=span*px;
+      let na=v.xMin+shift, nb=v.xMax+shift;
+      if(na<DOML){nb+=DOML-na;na=DOML;}
+      if(nb>DOMH){na-=nb-DOMH;nb=DOMH;}
+      v.xMin=Math.max(DOML,na); v.xMax=Math.min(DOMH,nb);
+    }
+    scheduleGeom();
+    return;
+  }
+  if(e.deltaY===0) return;
   e.preventDefault();
   const units=e.deltaMode===1?16:e.deltaMode===2?(wrapH_cache||document.getElementById('cvwrap').clientHeight):1;
   const maxScroll=Math.max(0,totalStackH-(wrapH_cache||document.getElementById('cvwrap').clientHeight));
   view.yScroll=Math.max(0,Math.min(maxScroll,view.yScroll+e.deltaY*units));
   updateBars();
   scheduleGeom();
+},{passive:false});
+const headerWheelTargets=[
+  document.getElementById('headersInner')
+];
+for(const target of headerWheelTargets){
+  target.addEventListener('wheel',e=>{
+    if(modalBack.classList.contains('open')||e.deltaY===0) return;
+    e.preventDefault();
+    const units=e.deltaMode===1?16:e.deltaMode===2?(wrapH_cache||document.getElementById('cvwrap').clientHeight):1;
+    const maxScroll=Math.max(0,totalStackH-(wrapH_cache||document.getElementById('cvwrap').clientHeight));
+    view.yScroll=Math.max(0,Math.min(maxScroll,view.yScroll+e.deltaY*units));
+    updateBars();
+    scheduleGeom();
+  },{passive:false});
+}
+seqViewport.addEventListener('wheel',e=>{
+  if(modalBack.classList.contains('open')||!sequencer.enabled||e.deltaX===0) return;
+  e.preventDefault();
+  const units=e.deltaMode===1?16:1;
+  const total=seqTotalBeats();
+  const shift=sequencer.viewSpanBeats*(e.deltaX*units)/Math.max(1,seqViewport.clientWidth);
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat+shift,0,total-sequencer.viewSpanBeats);
+  seqEnsureView();
+  scheduleAutosave();
+  seqDraw();
+},{passive:false});
+seqScrollTrack.addEventListener('wheel',e=>{
+  if(modalBack.classList.contains('open')||e.deltaX===0) return;
+  e.preventDefault();
+  const units=e.deltaMode===1?16:1;
+  const total=seqTotalBeats();
+  const shift=sequencer.viewSpanBeats*(e.deltaX*units)/Math.max(1,seqScrollTrack.clientWidth);
+  sequencer.viewStartBeat=seqClamp(sequencer.viewStartBeat+shift,0,total-sequencer.viewSpanBeats);
+  seqEnsureView();
+  scheduleAutosave();
+  seqDraw();
 },{passive:false});
 document.getElementById('brandSvg').innerHTML=LOGO;
 newBtn.innerHTML=ic('fileNew')+' New';
