@@ -223,7 +223,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.3</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.4</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -338,7 +338,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.3';
+const APP_VERSION='25.4';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -393,7 +393,7 @@ function mkRow(o){ return Object.assign({
   ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
   mute:false, wave:'', partials:null, adsr:{a:null,d:null,s:null,r:null},
-  height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _err:null
+  height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _seqF0Override:null, _err:null
 }, o); }
 function rowTemplateFrom(row){
   const adsr=row.adsr||{};
@@ -759,6 +759,12 @@ function computeF0(row,stack=[]){
 function refreshF0s(){
   for(const r of allRows()) r._groups=new Set((r.groups||'').split(/[,\s]+/).map(s=>s.trim()).filter(Boolean));
   for(const r of allRows()){ try{ r._f0=computeF0(r); r._err=null; }catch(e){ r._f0=null; r._err=e.message; } }
+  for(const r of allRows()){
+    if(r._seqF0Override>0&&isFinite(r._seqF0Override)){
+      r._f0=r._seqF0Override;
+      r._err=null;
+    }
+  }
 }
 
 /* ============ expression simplifier: collect → (bases × ratio × cents) ============ */
@@ -3812,19 +3818,11 @@ function seqTriggerNote(note,when,startAbsBeat){
     startTime:when,
     endTime:when+note.durationBeats*60/sequencer.tempoBpm
   });
-  const now=actx?actx.currentTime:0;
-  const retuneDelay=Math.max(0,(when-now)*1000);
-  const retuneTimer=setTimeout(()=>{
-    if(!seqState.playing) return;
-    const liveRow=findRow(note.rowId);
-    if(!liveRow||liveRow.mute) return;
-    const liveF=seqSnapshotNoteFreq(seqPlayheadMod(startAbsBeat),note)||liveRow._f0*note.mult;
-    touchRow(liveRow,liveF,'*'+fmtNum(note.mult));
-    refreshF0s();
-    scheduleGeom();
-    scheduleVoiceUiUpdate();
-  },retuneDelay);
-  seqState.timers.add(retuneTimer);
+  const liveRow=findRow(note.rowId);
+  if(liveRow&&!liveRow.mute){
+    touchRow(liveRow,f,'*'+fmtNum(note.mult));
+    liveRow._seqF0Override=f;
+  }
 }
 function seqScheduleWindow(fromAbs,toAbs){
   const total=seqTotalBeats();
@@ -3847,7 +3845,7 @@ function seqScheduleWindow(fromAbs,toAbs){
   }
   if(retuneChanged){
     refreshF0s();
-    scheduleGeom();
+    rebuild();
   }
 }
 function seqTick(){
@@ -4447,7 +4445,6 @@ function openHelpModal(){
 
 function openWhatsNewModal(){
   const releases=[
-   ['25.x','Sequencer MVP rollup',['Released the sequencer shelf, transport, row-lane editor, real-time capture, quantization, and timeline chord tags.','Added per-beat tuning snapshots, live sequencer retuning, stacked row lanes, editing tools, resizable shelf, and reliable cursor cleanup.','Added sequencer workspace persistence, Help documentation, loop-bar feedback, and release rollup notes.']],
    ['24.0','Unified chord workflow',['Chord presets, explicit-ratio generation, and chord identification now use one unified chord definition library.','Explicit rows gained dynamic per-note enable toggles, richer chord presets (12-TET + harmonic/JI), sorted voicings, and smarter repeat defaults for wide chords.','Recognition now prefers full harmonic/JI matches before 12-TET approximations, with better ranking for complete 4-note voicings over 3-note subsets.','Global settings gained chord-match tolerance (average cents) for controlling when approximate names appear.','Chord arcs gained collision-aware labels and cyan member highlighting for recognized notes.']],
    ['23.9','Scope trigger & capture polish',['Added positive and negative zero crossings plus lowest-note and highest-note chord triggers, while retaining the original trigger choices.','The scope now measures trigger-event frequency, decimates frequent events to about 30 traces per second, and uses an overdamped phase lock to center a trigger without jittery view jumps.','Added adjustable phosphor decay to blend successive captures for a controllable afterglow.','Added a dedicated zero-crossing hysteresis control to suppress noisy trigger chatter.','Oscilloscope controls now live in their own settings section and help topic.']],
    ['22.0','Chord & scope workspace',['Added keyboard/MIDI binding targets with ordered note sequences and chords.','Added collision-separated chord interval overlays with exact and approximate ratio labels.','Separated toolbar spawn templates from row-derived spawning.','Added the first oscilloscope with zero-crossing and note-reference modes.','Made row setting edits preview live while preserving complete Cancel rollback.','Restored custom-partial preset controls in global and row sound editors.']],
@@ -4477,6 +4474,7 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+       <li><b>Live canvas retuning</b> — Sequencer-triggered retuning now changes the originating row F0 and rebuilds its canvas pads, while follower/group rows update from the new live frequency.</li>
       <li><b>Live sequencer retuning</b> — Sequencer retuning triggers now update the originating row's live F0 state and follower/group calculations at the actual scheduled beat.</li>
       <li><b>Loop length feedback</b> — The loop ruler shows bar boundaries, bar numbers, a loop-end marker, and toolbar beats/bars metadata.</li>
       <li><b>Sequencer UI consistency</b> — Sequencer buttons and horizontal scrolling controls now use the canvas toolbar and range-control visual language.</li>
