@@ -220,7 +220,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
 <body>
 
 <div id="toolbar">
-  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.8</span></div></div>
+  <div id="brand"><span id="brandSvg"></span><div class="btxt"><b>ISOCTA</b><span>SCALELAB · V25.9</span></div></div>
   <span id="projName" class="dim" title="Current project — click to open Projects">unsaved</span>
   <input type="text" id="saveName" placeholder="project name…" spellcheck="false">
   <div class="tbsep"></div>
@@ -254,6 +254,7 @@ body.seqOn #seqShelf{display:flex;flex-direction:column;}
   <div id="seqToolbar">
     <button id="seqPlay" title="Play/stop sequencer">▶ Play</button>
     <button id="seqStop" title="Stop and rewind playhead">■ Stop</button>
+    <button id="seqRewind" title="Return playhead to start">|&lt;</button>
     <button id="seqRec" title="Arm/disarm real-time capture">● Rec</button>
     <div id="seqToolBtns" aria-label="Sequencer tools">
       <button id="seqToolAuto" class="on" title="Auto tool: click/drag contextually selects, moves, creates, or resizes">Auto</button>
@@ -339,7 +340,7 @@ const rulerH = 30, HBH = 30, MINSPAN = 0.2, MINBODY = 36, TINYH = 14;
 const TOL_F = 2.5e-5;
 const EXACT_C = TOL_F*1200;
 const NEAR_C = 1;
-const APP_VERSION='25.8';
+const APP_VERSION='25.9';
 const LS_WHATSNEW='isocta.scalelab.whatsnew';
 const SEQ_MIN_DUR_BEATS=1/32;
 function mkSequencerState(o={}){
@@ -3630,6 +3631,7 @@ const seqSnapSel=document.getElementById('seqSnap');
 const seqQuantizeRec=document.getElementById('seqQuantizeRec');
 const seqPlayBtn=document.getElementById('seqPlay');
 const seqStopBtn=document.getElementById('seqStop');
+const seqRewindBtn=document.getElementById('seqRewind');
 const seqRecBtn=document.getElementById('seqRec');
 const seqLoopMeta=document.getElementById('seqLoopMeta');
 const seqViewport=document.getElementById('seqViewport');
@@ -3637,7 +3639,7 @@ const seqResize=document.getElementById('seqResize');
 const seqToolButtons=[...document.querySelectorAll('#seqToolBtns button')];
 const seqState={
   playing:false,startCtx:0,startBeat:0,nextBeat:0,scheduler:0,
-  timers:new Set(), capture:new Map(), recordArmed:false
+  timers:new Set(), capture:new Map(), recordArmed:false, stopArmed:false
 };
 const seqUi={gutter:136,drag:null,lastW:0,lastH:0,lastHit:null,rowLayout:[],noteSlots:new Map(),selectBox:null};
 const seqSnapshotCache=new Map();
@@ -3764,6 +3766,10 @@ function seqDeleteSelected(){
 }
 function seqEnsurePlayheadVisible(){
   seqEnsureView();
+  if(seqState.playing){
+    const centered=sequencer.playheadBeat-sequencer.viewSpanBeats/2;
+    sequencer.viewStartBeat=seqClamp(centered,0,Math.max(0,seqTotalBeats()-sequencer.viewSpanBeats));
+  }
   if(sequencer.playheadBeat<sequencer.viewStartBeat) sequencer.viewStartBeat=sequencer.playheadBeat;
   if(sequencer.playheadBeat>sequencer.viewStartBeat+sequencer.viewSpanBeats){
     sequencer.viewStartBeat=sequencer.playheadBeat-sequencer.viewSpanBeats;
@@ -3890,6 +3896,7 @@ function seqStartPlayback(){
   seqState.startCtx=now;
   seqState.startBeat=sequencer.playheadBeat;
   seqState.nextBeat=seqState.startBeat;
+  seqState.stopArmed=false;
   seqPlayBtn.classList.add('on');
   seqTick();
   if(seqState.scheduler) clearInterval(seqState.scheduler);
@@ -3898,6 +3905,17 @@ function seqStartPlayback(){
 function seqTogglePlayback(){
   if(seqState.playing) seqStopPlayback(false);
   else seqStartPlayback();
+}
+function seqSeekToBeat(beat){
+  const target=seqClamp(seqPlayheadMod(beat),0,seqTotalBeats());
+  sequencer.playheadBeat=target;
+  if(seqState.playing&&actx){
+    seqState.startCtx=actx.currentTime;
+    seqState.startBeat=target;
+    seqState.nextBeat=target;
+  }
+  seqEnsurePlayheadVisible();
+  seqDraw();
 }
 function seqCaptureStart(key,row,padKey,velocity=1,eventTime=null){
   if(!seqState.recordArmed||!row||!padKey) return;
@@ -4200,7 +4218,7 @@ seqCanvas.addEventListener('pointerdown',e=>{
   const row=seqRowByLane(lane);
   const tool=sequencer.tool;
   const phX=seqUi.gutter+(sequencer.playheadBeat-sequencer.viewStartBeat)/sequencer.viewSpanBeats*(seqUi.lastW-seqUi.gutter-6);
-  if(Math.abs(x-phX)<=7&&y<14){
+  if(Math.abs(x-phX)<=8){
     seqUi.drag={kind:'playhead',startX:x,startY:y};
     try{ seqCanvas.setPointerCapture(e.pointerId); }catch(err){}
     return;
@@ -4245,9 +4263,7 @@ seqCanvas.addEventListener('pointermove',e=>{
   const beat=seqCanvasBeatFromX(x);
   const d=seqUi.drag, n=d.note;
   if(d.kind==='playhead'){
-    sequencer.playheadBeat=seqRoundToSnap(seqCanvasBeatFromX(x));
-    seqEnsureView();
-    seqDraw();
+    seqSeekToBeat(seqRoundToSnap(seqCanvasBeatFromX(x)));
     return;
   }
   if(d.kind==='box'){
@@ -4309,14 +4325,33 @@ seqCanvas.addEventListener('dblclick',e=>{
   const r=seqCanvas.getBoundingClientRect();
   const x=e.clientX-r.left;
   if(x<seqUi.gutter) return;
-  sequencer.playheadBeat=seqClamp(seqCanvasBeatFromX(x),0,seqTotalBeats());
-  seqDraw();
+  seqSeekToBeat(seqCanvasBeatFromX(x));
 });
 seqPlayBtn.onclick=seqTogglePlayback;
 seqStopBtn.onclick=()=>{
   seqDisarmRecording();
+  if(seqState.playing){
+    sequencer.playheadBeat=seqPlayheadMod(seqNowBeat());
+    seqStopPlayback(false);
+    seqState.stopArmed=true;
+  }else{
+    if(seqState.stopArmed){
+      sequencer.playheadBeat=0;
+      seqState.stopArmed=false;
+    }else{
+      sequencer.playheadBeat=0;
+    }
+  }
+  seqEnsurePlayheadVisible();
+  scheduleAutosave();
+  seqDraw();
+};
+seqRewindBtn.onclick=()=>{
+  seqDisarmRecording();
   seqStopPlayback(false);
   sequencer.playheadBeat=0;
+  seqState.stopArmed=false;
+  seqEnsureView();
   seqEnsurePlayheadVisible();
   scheduleAutosave();
   seqDraw();
@@ -4546,6 +4581,7 @@ function openWhatsNewModal(){
   openModal(`<div class="newsShell"><h2>What's new in ScaleLab v${APP_VERSION}</h2>
   <div class="releaseScroll">
     <ul class="releaseList">
+      <li><b>Centered draggable playhead</b> — Playback keeps the playhead near the middle of the timeline; dragging or double-clicking seeks immediately, Stop freezes then rewinds on the second press, and Rewind returns to start.</li>
       <li><b>Horizontal timeline navigation</b> — Sequencer range now uses two resize handles and a draggable window; canvas and sequencer timelines pan with horizontal touchpad gestures, and row headers support vertical wheel scrolling.</li>
       <li><b>Exact-match cyan pads</b> — Cyan chord pad highlights now appear only when a pad's rebuilt frequency exactly matches the currently sounding voice; held/retuned stale pads stay unhighlighted while cursors and chord tags remain accurate.</li>
       <li><b>Reference-only live retuning</b> — Pad presses update <code>lastFreq</code> and dependent rows that directly reference or belong to a group update immediately; unrelated fixed- or absolute-tuned rows no longer transpose.</li>
