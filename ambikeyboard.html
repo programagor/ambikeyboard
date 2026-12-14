@@ -1119,6 +1119,29 @@ function parseRatios(txt){
   out.forEach((e,idx)=>e.idx=idx);
   return out.slice(0,64);
 }
+function normalizeRatioExprForLabels(expr){
+  const src=String(expr||'').trim();
+  if(!src) return src;
+  const v=tryEvalRatio(src);
+  if(v==null) return src;
+  if(/^[0-9]+(?:\.[0-9]+)?$/.test(src)){
+    const af=approxFraction(v,1<<20,1e-6);
+    if(af) return fmtRatio(af.n,af.d);
+  }
+  try{ return simplifyText(src); }catch(e){ return src; }
+}
+function inferExplicitLabelMulExprFromRow(row){
+  if(!row||row.type!=='explicit') return null;
+  let parsed;
+  try{ parsed=parseRatios(row.ratiosTxt); }catch(e){ return null; }
+  for(const e of parsed){
+    if(!e.label) continue;
+    if(tryEvalRatio(e.s)==null||tryEvalRatio(e.label)==null) continue;
+    try{ return simplifyText('('+e.label+')/('+e.s+')'); }
+    catch(err){}
+  }
+  return null;
+}
 function ratioLineFromParsed(e){
   if(e.y!=null) return `${e.s}, ${e.color||''}, ${e.label||''}, ${e.y}`;
   if(e.label&&e.color) return `${e.s}, ${e.color}, ${e.label}`;
@@ -1128,12 +1151,15 @@ function ratioLineFromParsed(e){
 }
 function relabelExplicitForSpawn(row,ratioExpr){
   if(row.type!=='explicit') return;
-  const normRatio=String(ratioExpr||'').trim();
+  const normRatio=normalizeRatioExprForLabels(ratioExpr);
   if(!normRatio) return;
   let parsed;
   try{ parsed=parseRatios(row.ratiosTxt); }catch(e){ return; }
-  const baseExpr=(row.explicitLabelMulExpr&&String(row.explicitLabelMulExpr).trim())
+  const inferredBase=inferExplicitLabelMulExprFromRow(row);
+  const baseExprRaw=inferredBase
+    || (row.explicitLabelMulExpr&&String(row.explicitLabelMulExpr).trim())
     || ((row.explicitLabelMul&&row.explicitLabelMul>0)?fmtNum(row.explicitLabelMul):'1');
+  const baseExpr=normalizeRatioExprForLabels(baseExprRaw);
   let nextExpr;
   try{ nextExpr=simplifyText('('+baseExpr+')*('+normRatio+')'); }
   catch(e){ return; }
@@ -5591,7 +5617,10 @@ function importWSSafe(txt){
   rowObjs.forEach(r=>{
     r.partials=partsNormalize(r.partials);
     if(r.shepard) r.shepard=Object.assign(defaultShepard(),r.shepard);
-    if(!r.explicitLabelMulExpr&&r.explicitLabelMul&&r.explicitLabelMul>0) r.explicitLabelMulExpr=fmtNum(r.explicitLabelMul);
+    if(!r.explicitLabelMulExpr&&r.explicitLabelMul&&r.explicitLabelMul>0) r.explicitLabelMulExpr=normalizeRatioExprForLabels(fmtNum(r.explicitLabelMul));
+    const inferredBase=inferExplicitLabelMulExprFromRow(r);
+    if(inferredBase) r.explicitLabelMulExpr=inferredBase;
+    if(r.explicitLabelMulExpr) r.explicitLabelMulExpr=normalizeRatioExprForLabels(r.explicitLabelMulExpr);
     r._seqF0Override=null;
   });
   const byId=new Map(rowObjs.map(r=>[r.id,r]));
