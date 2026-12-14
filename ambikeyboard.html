@@ -405,7 +405,7 @@ function viewOfRow(row){ for(const t of tabs){ const v=t.views.find(v=>v.rows.in
 function nextRowId(){ let id; do{ id='row'+(uid++); }while(findRow(id)); return id; }
 function mkRow(o){ return Object.assign({
   id: nextRowId(), label:'', expr:'C4', type:'harmonic', groups:'',
-  ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
+  ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, repeatExpr:'1', etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
   explicitLabelMul:null, explicitLabelMulExpr:null,
   mute:false, wave:'', partials:null, shepard:null, adsr:{a:null,d:null,s:null,r:null},
@@ -414,7 +414,7 @@ function mkRow(o){ return Object.assign({
 function rowTemplateFrom(row){
   const adsr=row.adsr||{};
   return {
-    type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct,
+    type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct, repeatExpr:row.repeatExpr,
     explicitLabelMul:row.explicitLabelMul, explicitLabelMulExpr:row.explicitLabelMulExpr,
     etDiv:row.etDiv, amax:row.amax, subs:row.subs, yCurve:row.yCurve, hdiv:row.hdiv,
     colMix:row.colMix, color:row.color, usePat:row.usePat, patLen:row.patLen, pat:row.pat, patOp:row.patOp,
@@ -1230,6 +1230,32 @@ function spawnRatioExprFromPad(pt,fallbackRatio){
     return fb;
   }
 }
+function repeatExprOf(row){
+  if(!row||!(row.repeatOct>0)) return null;
+  return String(row.repeatExpr||fmtNum(row.repeatOct)).trim();
+}
+function betterScore(a,b){
+  for(let i=0;i<Math.max(a.length,b.length);i++){
+    const av=a[i]??0, bv=b[i]??0;
+    if(av<bv) return true;
+    if(av>bv) return false;
+  }
+  return false;
+}
+function normalizeRatioByRepeat(ratioExpr,repeatExpr,mode='label'){
+  const repV=tryEvalRatio(repeatExpr), baseV=tryEvalRatio(ratioExpr);
+  if(!(repV>0)||!(baseV>0)) return exactOrSimplifiedRatioExpr(ratioExpr);
+  let best={expr:exactOrSimplifiedRatioExpr(ratioExpr),score:[Infinity]};
+  for(let m=-24;m<=24;m++){
+    const cand=exactOrSimplifiedRatioExpr('('+ratioExpr+')*2^('+m+'*('+repeatExpr+'))');
+    const v=tryEvalRatio(cand); if(!(v>0)) continue;
+    const l2=Math.abs(Math.log2(v));
+    const hasPow=/\^\d+/.test(cand)?0:1;
+    const score=(mode==='f0')?[hasPow,cand.length,l2]:[l2,cand.length,hasPow];
+    if(!isFinite(best.score[0])||betterScore(score,best.score)) best={expr:cand,score};
+  }
+  return best.expr;
+}
 function ratioLineFromParsed(e){
   if(e.y!=null) return `${e.s}, ${e.color||''}, ${e.label||''}, ${e.y}`;
   if(e.label&&e.color) return `${e.s}, ${e.color}, ${e.label}`;
@@ -1243,6 +1269,7 @@ function relabelExplicitForSpawn(row,ratioExpr){
   if(!normRatio) return;
   let parsed;
   try{ parsed=parseRatios(row.ratiosTxt); }catch(e){ return; }
+  const repExpr=repeatExprOf(row);
   const inferredBase=inferExplicitLabelMulExprFromRow(row);
   const baseExprRaw=inferredBase
     || (row.explicitLabelMulExpr&&String(row.explicitLabelMulExpr).trim())
@@ -1250,18 +1277,21 @@ function relabelExplicitForSpawn(row,ratioExpr){
   const baseExpr=normalizeRatioExprForLabels(baseExprRaw);
   const nextExpr=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+normRatio+')');
   if(tryEvalRatio(nextExpr)==null) return;
+  const nextShown=repExpr?normalizeRatioByRepeat(nextExpr,repExpr,'label'):nextExpr;
   let touched=false;
   for(const e of parsed){
     try{
-      const prevAuto=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+e.s+')');
+      const prevRaw=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+e.s+')');
+      const prevAuto=repExpr?normalizeRatioByRepeat(prevRaw,repExpr,'label'):prevRaw;
       if(e.label&&e.label!==prevAuto) continue;
-      e.label=exactOrSimplifiedRatioExpr('('+nextExpr+')*('+e.s+')');
+      const nowRaw=exactOrSimplifiedRatioExpr('('+nextShown+')*('+e.s+')');
+      e.label=repExpr?normalizeRatioByRepeat(nowRaw,repExpr,'label'):nowRaw;
       touched=true;
     }catch(err){}
   }
   if(touched){
-    row.explicitLabelMulExpr=nextExpr;
-    row.explicitLabelMul=tryEvalRatio(nextExpr)||null;
+    row.explicitLabelMulExpr=nextShown;
+    row.explicitLabelMul=tryEvalRatio(nextShown)||null;
   }
   row.ratiosTxt=parsed.map(ratioLineFromParsed).join('\n');
 }
@@ -1489,6 +1519,52 @@ function parseShepardSpacing(expr){
   if(!(ratio>0)||!isFinite(ratio)) throw new Error('spacing must be a positive ratio');
   if(Math.abs(ratio-1)<1e-12) throw new Error('spacing cannot be 1');
   return ratio;
+}
+function parseRepeatExpr(expr){
+  const src=String(expr||'').trim();
+  if(!src) throw new Error('repeat expression is empty');
+  const ast=parseExpr(src);
+  if(astHas(ast,n=>n.op==='hz'||n.op==='note'||n.op==='ref')){
+    throw new Error('repeat expression must be dimensionless (no Hz/notes/row/group refs)');
+  }
+  const v=evalAST(ast,()=>{ throw new Error('invalid repeat expression'); });
+  if(!(v>0)||!isFinite(v)) throw new Error('repeat expression must be positive');
+  if(v>32) throw new Error('repeat expression is too large');
+  return {expr:src,value:v};
+}
+function simplifyRepeatExpr(txt){
+  const src=String(txt||'').trim();
+  if(!src) return src;
+  parseRepeatExpr(src);
+  const simp=simplifyText(src);
+  if(CENT_RE.test(simp)&&!CENT_RE.test(src)){
+    const r=ratFromExpr(src);
+    if(r) return fmtRatioBig(r.n,r.d);
+    return printAst(parseExpr(src),0);
+  }
+  return simp;
+}
+function simplifyByRepeatEquivalence(expr,repeatExpr){
+  const src=String(expr||'').trim();
+  if(!src) return src;
+  parseRepeatExpr(repeatExpr);
+  const srcHasCents=CENT_RE.test(src);
+  let best;
+  try{ best=simplifyHardText(src); }catch(e){ best=src; }
+  const scoreOf=(cand)=>{
+    const centsPenalty=(!srcHasCents&&CENT_RE.test(cand))?1:0;
+    const hasPow=/\^\d+/.test(cand)?0:1;
+    return [centsPenalty,hasPow,cand.length];
+  };
+  let bestScore=scoreOf(best);
+  for(let m=-24;m<=24;m++){
+    let cand;
+    try{ cand=simplifyText('('+src+')*2^('+m+'*('+repeatExpr+'))'); }
+    catch(e){ continue; }
+    const score=scoreOf(cand);
+    if(betterScore(score,bestScore)){ best=cand; bestScore=score; }
+  }
+  return best;
 }
 function parseA4Expression(expr){
   const src=String(expr||'').trim();
@@ -3682,7 +3758,12 @@ function doSpawn(pt,absolute){
   const rowSpawn=!!(spawnArm&&spawnArm.mode==='row');
   const src=rowSpawn?(findRow(spawnArm.afterId)||pt.row):pt.row;
   const ratio=(src&&src._f0)?(pt.f/src._f0):1;
-  const raw=rowSpawn?('('+src.expr+')*'+fmtNum(ratio)):('('+src.expr+')'+(pt.spawn||''));
+  const repExpr=repeatExprOf(src);
+  let ratioExpr=spawnRatioExprFromPad(pt,ratio);
+  if(!absolute&&src&&src.type==='explicit'&&repExpr){
+    ratioExpr=normalizeRatioByRepeat(ratioExpr,repExpr,'f0');
+  }
+  const raw='('+src.expr+')*('+ratioExpr+')';
   let expr;
   try{ expr=absolute? simplifyAbsolute(raw) : simplifyText(raw); }
   catch(e){ expr=raw; }
@@ -3702,8 +3783,7 @@ function doSpawn(pt,absolute){
       || ((src.explicitLabelMul&&src.explicitLabelMul>0)?fmtNum(src.explicitLabelMul):'1');
     nr.explicitLabelMulExpr=normalizeRatioExprForLabels(srcBase);
   }
-  const labelRatioExpr=spawnRatioExprFromPad(pt,ratio);
-  relabelExplicitForSpawn(nr,labelRatioExpr);
+  relabelExplicitForSpawn(nr,ratioExpr);
   const afterRow=findRow(spawnArm.afterId)||src;
   const vv=viewOfRow(afterRow);
   const idx=vv.rows.indexOf(afterRow);
@@ -5193,8 +5273,10 @@ function openRowModal(r){
     <div class="mhelp" data-t="explicit" id="mExplicitHelp" style="display:none">checkboxes are generated from the current explicit list (including presets) and can quickly disable entries for voicings</div>
     <div class="frow" data-t="explicit"><label>Repeat every (oct)</label>
       <input type="checkbox" id="mRepOn"${(r.repeatOct||0)>0?' checked':''} title="When off, use one octave-only chord template">
-      <input type="number" id="mRep" min="1" max="8" value="${Math.max(1,r.repeatOct||1)}">
+      <input type="text" id="mRep" value="${(r.repeatExpr||fmtNum(Math.max(1,r.repeatOct||1))).replace(/"/g,'&quot;')}" spellcheck="false">
+      <button id="mRepS" style="flex:none">simplify</button>
     </div>
+    <div class="mhelp" data-t="explicit" id="mRepEval"></div>
   </section>
   <section class="msec"><h3 class="msecT">Visuals &amp; interaction</h3>
     <div class="frow"><label>Muted</label><input type="checkbox" id="mMute"${r.mute?' checked':''}></div>
@@ -5292,6 +5374,15 @@ function openRowModal(r){
       setEval('mShHighEval','');
       setEval('mShLowEval','');
     }
+    if($('mType').value==='explicit'&&$('mRepOn').checked){
+      try{
+        const rep=parseRepeatExpr($('mRep').value).value;
+        const span=Math.pow(2,rep);
+        setEval('mRepEval','= '+fmtNum(rep)+' oct · repeats every ×'+fmtNum(span),false);
+      }catch(e){ setEval('mRepEval','⚠ '+e.message,true); }
+    }else{
+      setEval('mRepEval','');
+    }
   };
   const syncT=()=>{ const t=$('mType').value;
     modalBody.querySelectorAll('[data-t]').forEach(el=>{
@@ -5317,7 +5408,14 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
+      if($('mRepOn').checked){
+        const rep=parseRepeatExpr($('mRep').value);
+        r.repeatExpr=rep.expr;
+        r.repeatOct=rep.value;
+      } else {
+        r.repeatExpr='1';
+        r.repeatOct=0;
+      }
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
@@ -5455,6 +5553,11 @@ function openRowModal(r){
   $('mSimplify').onclick=e=>{ e.preventDefault();
     try{ $('mExpr').value=simplifyHardText($('mExpr').value); }
     catch(err){ $('mErr').textContent=err.message; }
+    try{
+      if($('mType').value==='explicit'&&$('mRepOn').checked){
+        $('mExpr').value=simplifyByRepeatEquivalence($('mExpr').value,$('mRep').value);
+      }
+    }catch(err){}
     applyPreview();
   };
   $('mShSpacingS').onclick=e=>{ e.preventDefault();
@@ -5469,6 +5572,11 @@ function openRowModal(r){
   };
   $('mShLowS').onclick=e=>{ e.preventDefault();
     try{ $('mShLow').value=simplifyDimensionalExpr($('mShLow').value); }
+    catch(err){ $('mErr').textContent=err.message; }
+    applyPreview();
+  };
+  $('mRepS').onclick=e=>{ e.preventDefault();
+    try{ $('mRep').value=simplifyRepeatExpr($('mRep').value); }
     catch(err){ $('mErr').textContent=err.message; }
     applyPreview();
   };
@@ -5540,7 +5648,14 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
+      if($('mRepOn').checked){
+        const rep=parseRepeatExpr($('mRep').value);
+        r.repeatExpr=rep.expr;
+        r.repeatOct=rep.value;
+      } else {
+        r.repeatExpr='1';
+        r.repeatOct=0;
+      }
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
@@ -5716,6 +5831,7 @@ function importWSSafe(txt){
   rowObjs.forEach(r=>{
     r.partials=partsNormalize(r.partials);
     if(r.shepard) r.shepard=Object.assign(defaultShepard(),r.shepard);
+    if(!r.repeatExpr&&r.repeatOct>0) r.repeatExpr=fmtNum(r.repeatOct);
     if(!r.explicitLabelMulExpr&&r.explicitLabelMul&&r.explicitLabelMul>0) r.explicitLabelMulExpr=normalizeRatioExprForLabels(fmtNum(r.explicitLabelMul));
     const inferredBase=inferExplicitLabelMulExprFromRow(r);
     if(inferredBase) r.explicitLabelMulExpr=inferredBase;
@@ -5820,7 +5936,7 @@ function exportWS(){
       views:t.views.map(v=>({xMin:v.xMin,xMax:v.xMax,ruler:v.ruler!==false,rows:v.rows.map(r=>r.id)}))})),
     activeTab:tabs.indexOf(activeTab),
     rows:allRows().map(r=>({id:r.id,label:r.label,expr:r.expr,type:r.type,groups:r.groups,ratiosTxt:r.ratiosTxt,
-      repeatOct:r.repeatOct,explicitLabelMul:r.explicitLabelMul,explicitLabelMulExpr:r.explicitLabelMulExpr,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
+      repeatOct:r.repeatOct,repeatExpr:r.repeatExpr,explicitLabelMul:r.explicitLabelMul,explicitLabelMulExpr:r.explicitLabelMulExpr,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
       usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,shepard:r.shepard,
       adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
