@@ -1246,6 +1246,17 @@ function repeatExprOf(row){
   if(!row||!(row.repeatOct>0)) return null;
   return String(row.repeatExpr||('2^('+fmtNum(row.repeatOct)+')')).trim();
 }
+function repeatOctavesFromExpr(repeatExpr){
+  try{
+    const p=parseRepeatExpr(repeatExpr);
+    return p.octaves;
+  }catch(e){
+    const rv=tryEvalRatio(repeatExpr);
+    if(!(rv>1)) return null;
+    const oct=Math.log2(rv);
+    return (oct>0&&isFinite(oct))?oct:null;
+  }
+}
 function betterScore(a,b){
   for(let i=0;i<Math.max(a.length,b.length);i++){
     const av=a[i]??0, bv=b[i]??0;
@@ -1255,18 +1266,34 @@ function betterScore(a,b){
   return false;
 }
 function normalizeRatioByRepeat(ratioExpr,repeatExpr,mode='label'){
-  const repV=tryEvalRatio(repeatExpr), baseV=tryEvalRatio(ratioExpr);
-  if(!(repV>0)||!(baseV>0)) return exactOrSimplifiedRatioExpr(ratioExpr);
+  const repOct=repeatOctavesFromExpr(repeatExpr), baseV=tryEvalRatio(ratioExpr);
+  if(!(repOct>0)||!(baseV>0)) return exactOrSimplifiedRatioExpr(ratioExpr);
   let best={expr:exactOrSimplifiedRatioExpr(ratioExpr),score:[Infinity]};
   for(let m=-24;m<=24;m++){
-    const cand=exactOrSimplifiedRatioExpr('('+ratioExpr+')*2^('+m+'*('+repeatExpr+'))');
+    const cand=exactOrSimplifiedRatioExpr('('+ratioExpr+')*2^('+m+'*'+fmtNum(repOct)+')');
     const v=tryEvalRatio(cand); if(!(v>0)) continue;
     const l2=Math.abs(Math.log2(v));
     const hasPow=/\^\d+/.test(cand)?0:1;
-    const score=(mode==='f0')?[hasPow,cand.length,l2]:[l2,cand.length,hasPow];
+    const below=(v<1)?1:0;
+    const score=(mode==='f0')?[below,l2,cand.length,hasPow]:[l2,cand.length,hasPow];
     if(!isFinite(best.score[0])||betterScore(score,best.score)) best={expr:cand,score};
   }
   return best.expr;
+}
+function canonicalizeF0ExprByRepeat(expr,repeatExpr){
+  try{ parseRepeatExpr(repeatExpr); }catch(e){ return String(expr||'').trim(); }
+  let col;
+  try{ col=collect(parseExpr(String(expr||'').trim())); }
+  catch(e){ return String(expr||'').trim(); }
+  if(!col||!(col.q>0)||!isFinite(col.q)||col.bases.length!==1) return String(expr||'').trim();
+  const b=col.bases[0];
+  if(b.op!=='note'&&b.op!=='ref') return String(expr||'').trim();
+  const qNorm=normalizeRatioByRepeat(fmtNum(col.q),repeatExpr,'f0');
+  let out=printAst(b,2);
+  if(qNorm!=='1') out+='*'+qNorm;
+  const c=+col.c.toFixed(4);
+  if(c) out+=(c>0?'+':'-')+fmtNum(Math.abs(c))+'c';
+  return out;
 }
 function ratioLineFromParsed(e){
   if(e.y!=null) return `${e.s}, ${e.color||''}, ${e.label||''}, ${e.y}`;
@@ -1554,7 +1581,7 @@ function simplifyRepeatExpr(txt){
 function simplifyByRepeatEquivalence(expr,repeatExpr){
   const src=String(expr||'').trim();
   if(!src) return src;
-  parseRepeatExpr(repeatExpr);
+  const rep=parseRepeatExpr(repeatExpr);
   const srcHasCents=HAS_CENT_RE.test(src);
   let best;
   try{ best=simplifyHardText(src); }catch(e){ best=src; }
@@ -1566,7 +1593,7 @@ function simplifyByRepeatEquivalence(expr,repeatExpr){
   let bestScore=scoreOf(best);
   for(let m=-24;m<=24;m++){
     let cand;
-    try{ cand=simplifyText('('+src+')*2^('+m+'*('+repeatExpr+'))'); }
+    try{ cand=simplifyText('('+src+')*2^('+m+'*'+fmtNum(rep.octaves)+')'); }
     catch(e){ continue; }
     const score=scoreOf(cand);
     if(betterScore(score,bestScore)){ best=cand; bestScore=score; }
@@ -3774,6 +3801,9 @@ function doSpawn(pt,absolute){
   let expr;
   try{ expr=absolute? simplifyAbsolute(raw) : simplifyText(raw); }
   catch(e){ expr=raw; }
+  if(!absolute&&src&&src.type==='explicit'&&repExpr){
+    expr=canonicalizeF0ExprByRepeat(expr,repExpr);
+  }
   const rowLabelFactor=(src&&src.type==='explicit')
     ? (repExpr?normalizeRatioByRepeat(ratioExpr,repExpr,'label'):normalizeRatioExprForLabels(ratioExpr))
     : pt.label;
