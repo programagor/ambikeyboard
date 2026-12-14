@@ -336,7 +336,7 @@ const ic=(n,s=13)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 function octPts(r,rot){let s='';for(let i=0;i<8;i++){const a=rot+i*Math.PI/4;s+=(12+r*Math.cos(a)).toFixed(2)+','+(12+r*Math.sin(a)).toFixed(2)+' ';}return s;}
 const LOGO=`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke-width="1.6" aria-hidden="true"><polygon points="${octPts(9.6,Math.PI/8)}" stroke="#ffa028"/><polygon points="${octPts(5.1,0)}" stroke="#4fd1e0"/><circle cx="12" cy="12" r="1.3" fill="#ffa028"/></svg>`;
 
-const settings = { A4: 440, grid: true, padLabels: true, vBias: 0.5,
+const settings = { A4: 440, A4Expr:'440 Hz', grid: true, padLabels: true, vBias: 0.5,
   fftOn: true, fftSize: 16384, cursor: true, cursorHarm: true,
   haloOn: true, haloCents: 50, centDigits: 1, slidersHidden: false,
   chordMatchTol: 35,
@@ -849,6 +849,17 @@ function fmtNum(v){
   if(fr) return fr[1]===1?String(fr[0]):fr[0]+'/'+fr[1];
   return Number(v.toPrecision(12)).toString();
 }
+function ratioPowRewrite(p,q){
+  if(!(Number.isInteger(p)&&Number.isInteger(q)&&p>0&&q>0)) return null;
+  const rp=ensurePowRewrites().get(p), rq=ensurePowRewrites().get(q);
+  if(!rp||!rq||rp.b!==rq.b||rp.b<3) return null;
+  return '('+rp.a+'/'+rq.a+')^'+rp.b;
+}
+function fmtRatio(p,q){
+  const rw=ratioPowRewrite(p,q);
+  if(rw) return rw;
+  return q===1?String(p):p+'/'+q;
+}
 function pureNum(ast){
   switch(ast.op){
     case 'num': case 'hz': return true;
@@ -898,7 +909,11 @@ function printSoft(col){
   if(q!==1){
     const fr=niceFrac(q);
     if(fr){ const [p,qn]=fr;
-      s = s? (qn===1? s+'*'+p : p===1? s+'/'+qn : s+'*'+p+'/'+qn) : fmtNum(q);
+      if(s){
+        if(qn===1) s+='*'+p;
+        else if(p===1) s+='/'+qn;
+        else s+='*'+fmtRatio(p,qn);
+      } else s=fmtNum(q);
     } else s = s? s+'*'+fmtNum(q) : fmtNum(q);
   }
   if(c) s = s? s+(c>0?'+':'-')+fmtNum(Math.abs(c))+'c' : fmtNum(c)+'c';
@@ -923,7 +938,11 @@ function printHard(col){
     }
     let s=midiName(midi);
     if(q!==1){ const fr=niceFrac(q);
-      if(fr){const [p,qn]=fr; s+=(qn===1?'*'+p:p===1?'/'+qn:'*'+p+'/'+qn);}
+      if(fr){const [p,qn]=fr;
+        if(qn===1) s+='*'+p;
+        else if(p===1) s+='/'+qn;
+        else s+='*'+fmtRatio(p,qn);
+      }
       else s+='*'+fmtNum(q); }
     if(cents) s+=(cents>0?'+':'-')+fmtNum(Math.abs(cents))+'c';
     return s;
@@ -945,7 +964,7 @@ function printAst(ast,pp){
       if(r.op==='num'){
         const fr=niceFrac(r.v);
         if(fr){ const [p,q]=fr, L=printAst(ast.l,2);
-          const body=q===1? L+'*'+p : p===1? L+'/'+q : L+'*'+p+'/'+q;
+          const body=q===1? L+'*'+p : p===1? L+'/'+q : L+'*'+fmtRatio(p,q);
           return pp>2?'('+body+')':body; }
       }
       const s=printAst(ast.l,2)+'*'+printAst(ast.r,3);
@@ -981,7 +1000,7 @@ function exprOfName(name){
 }
 function chainAST(ast,stack){
   switch(ast.op){
-    case 'num': case 'note': return ast;
+    case 'num': case 'hz': case 'note': return ast;
     case 'ref': {
       if(stack.includes(ast.v)) return ast;
       const sub=exprOfName(ast.v);
@@ -1305,6 +1324,17 @@ function parseShepardSpacing(expr){
   if(!(ratio>0)||!isFinite(ratio)) throw new Error('spacing must be a positive ratio');
   if(Math.abs(ratio-1)<1e-12) throw new Error('spacing cannot be 1');
   return ratio;
+}
+function parseA4Expression(expr){
+  const src=String(expr||'').trim();
+  if(!src) throw new Error('A4 expression is empty');
+  const ast=parseExpr(src);
+  if(astHas(ast,n=>n.op==='note'||n.op==='ref')){
+    throw new Error('A4 expression cannot use notes/row/group refs');
+  }
+  const v=evalAST(ast,()=>{ throw new Error('invalid A4 reference'); });
+  if(!(v>0)||!isFinite(v)) throw new Error('A4 must be a positive frequency');
+  return Math.max(100,Math.min(1000,v));
 }
 function evalShepardFrequencyStrict(expr){
   const src=String(expr||'').trim();
@@ -5549,6 +5579,7 @@ function importWSSafe(txt){
   views=activeTab.views;
   view.yScroll=activeTab.scr||0;
   if(d.settings) Object.assign(settings,d.settings);
+  if(!settings.A4Expr) settings.A4Expr=fmtNum(settings.A4)+' Hz';
   document.body.classList.toggle('hideSliders',!!settings.slidersHidden);
   if(d.synth) Object.assign(synth,d.synth);
   synth.shepard=Object.assign(defaultShepard(),synth.shepard||{});
@@ -5620,7 +5651,7 @@ function openGlobalModal(){
   openModal(`<div class="modalShell"><h2>Global settings</h2>
   <div class="modalScroll">
   <section class="msec"><h3 class="msecT">Tuning &amp; default sound</h3>
-    <div class="frow"><label>A4 (tuning ref)</label><input type="number" id="mA4" min="100" max="1000" step="0.01" value="${settings.A4}"><span style="font-size:.8rem;flex:none">Hz</span></div>
+    <div class="frow"><label>A4 (tuning ref)</label><input type="text" id="mA4" value="${(settings.A4Expr||fmtNum(settings.A4)+' Hz').replace(/"/g,'&quot;')}" spellcheck="false"></div>
     <div class="mhelp" id="mA4Eval">A4 = ${fmtEvalFreq(settings.A4)}</div>
     <div class="frow"><label>Default wave</label><select id="mGWave">
       ${WAVE_OPTS.map(([vv,n])=>`<option value="${vv}"${synth.wave===vv?' selected':''}>${n}</option>`).join('')}</select></div>
@@ -5736,8 +5767,12 @@ function openGlobalModal(){
     el.style.color=bad?'var(--danger)':'#6f7f9c';
   };
   const updateGlobalEvalHints=()=>{
-    const a4v=Math.max(100,Math.min(1000,parseFloat($('mA4').value)||440));
-    setEval('mA4Eval','A4 = '+fmtEvalFreq(a4v),false);
+    try{
+      const a4v=parseA4Expression($('mA4').value);
+      setEval('mA4Eval','A4 = '+fmtEvalFreq(a4v),false);
+    }catch(e){
+      setEval('mA4Eval','⚠ '+e.message,true);
+    }
     if(synth.wave!=='shepard'){
       setEval('mGShSpacingEval','');
       setEval('mGShLowEval','');
@@ -5849,6 +5884,10 @@ function openGlobalModal(){
   };
   $('mCancel').onclick=closeModal;
   $('mSave').onclick=()=>{
+    let a4v=440;
+    try{
+      a4v=parseA4Expression($('mA4').value);
+    }catch(e){ hint('A4 tuning: '+e.message); updateGlobalEvalHints(); return; }
     if(synth.wave==='shepard'){
       try{
         parseShepardSpacing(synth.shepard.spacing);
@@ -5857,7 +5896,8 @@ function openGlobalModal(){
         if(Math.abs(Math.log2(highF/lowF))<0.05) throw new Error('cutoff range is too narrow');
       }catch(e){ hint('Shepard settings: '+e.message); updateGlobalEvalHints(); return; }
     }
-    settings.A4=Math.max(100,Math.min(1000,parseFloat($('mA4').value)||440));
+    settings.A4Expr=$('mA4').value.trim();
+    settings.A4=a4v;
     settings.grid=$('mGrid').checked;
     settings.padLabels=$('mPadLbl').checked;
     for(const r of allRows()) r._astSrc=null;
