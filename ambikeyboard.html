@@ -343,7 +343,8 @@ const settings = { A4: 440, grid: true, padLabels: true, vBias: 0.5,
   chordArcsOn: true, oscOn: false, oscTrigger: 'first', oscTimeMode: 'frequency', oscMs: 20, oscPeriods: 8,
   oscHysteresis: 0.02, oscPhosphorDecay: 0.6, oscAutoAmp: true };
 function defaultParts(){ return [1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(3),d:0})); }
-const synth = { wave:'triangle', a:0.01, d:0.12, s:0.7, r:0.3, vol:0.6, partials:defaultParts() };
+function defaultShepard(){ return {spacing:'1200c',low:'20 Hz',high:'20000 Hz',limit:64}; }
+const synth = { wave:'triangle', a:0.01, d:0.12, s:0.7, r:0.3, vol:0.6, partials:defaultParts(), shepard:defaultShepard() };
 const midi = { access:null, out:null, enabled:false, outId:'', bendRange:48, mono:false, monoCh:1,
   rr:1, chanAssign:new Map(), monoKey:null, monoNote:-1 };
 const midiIn = { enabled:false, inId:'', channel:0, input:null, activeNotes:new Map() };
@@ -406,7 +407,7 @@ function mkRow(o){ return Object.assign({
   id: nextRowId(), label:'', expr:'C4', type:'harmonic', groups:'',
   ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
-  mute:false, wave:'', partials:null, adsr:{a:null,d:null,s:null,r:null},
+  mute:false, wave:'', partials:null, shepard:null, adsr:{a:null,d:null,s:null,r:null},
   height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _seqF0Override:null, _err:null
 }, o); }
 function rowTemplateFrom(row){
@@ -416,6 +417,7 @@ function rowTemplateFrom(row){
     etDiv:row.etDiv, amax:row.amax, subs:row.subs, yCurve:row.yCurve, hdiv:row.hdiv,
     colMix:row.colMix, color:row.color, usePat:row.usePat, patLen:row.patLen, pat:row.pat, patOp:row.patOp,
     mute:row.mute, wave:row.wave, partials:row.partials?row.partials.map(p=>({...p})):null,
+    shepard:row.shepard?({...row.shepard}):null,
     adsr:{a:adsr.a??null,d:adsr.d??null,s:adsr.s??null,r:adsr.r??null}, height:row.height
   };
 }
@@ -431,6 +433,14 @@ function yScaleOf(){ return Math.pow(1000, 1 - 2*settings.vBias); }
 const gcd=(a,b)=>b?gcd(b,a%b):a;
 const clamp01=x=>Math.max(0,Math.min(1,x));
 function gcdBig(a,b){ return b?gcdBig(b,a%b):a; }
+function fmtBigRatioPart(v){
+  if(v<=BigInt(Number.MAX_SAFE_INTEGER)){
+    const asNum=Number(v);
+    const pw=powRewriteForInt(asNum);
+    return pw||String(asNum);
+  }
+  return v.toString();
+}
 function spawnLabel(base,padLabel){
   const suffix=padLabel==='1'?'×1':padLabel;
   const parts=(String(base||'').trim()+' '+String(suffix||'').trim()).trim().split(/\s+/);
@@ -456,7 +466,7 @@ function spawnLabel(base,padLabel){
   let prefix='';
   if(allMul) prefix='×';
   else if(allDiv){ prefix='÷'; [n,d]=[d,n]; }
-  parts.splice(parts.length-factors.length,factors.length,prefix+(d===1n?n.toString():n+'/'+d));
+  parts.splice(parts.length-factors.length,factors.length,prefix+(d===1n?fmtBigRatioPart(n):fmtBigRatioPart(n)+'/'+fmtBigRatioPart(d)));
   return parts.join(' ');
 }
 function applyHdrW(){ document.getElementById('headers').style.width=(settings.hdrW||196)+'px'; }
@@ -661,6 +671,31 @@ const NOTE_RE=/^[A-Ga-g](#|b)?-?\d+$/;
 const CENT=Math.log(2)/1200;
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const CENT_RE=/(\d)c(?![A-Za-z0-9_#])/g;
+const POW_REWRITE_LIMIT=100000;
+let POW_REWRITES=null;
+function ensurePowRewrites(){
+  if(POW_REWRITES) return POW_REWRITES;
+  POW_REWRITES=new Map();
+  for(let a=2;a<15;a++){
+    let v=a;
+    for(let b=2;b<15;b++){
+      v*=a;
+      if(!Number.isSafeInteger(v)) break;
+      const prev=POW_REWRITES.get(v);
+      const cand={a,b,s:a+'^'+b};
+      if(!prev||cand.s.length<prev.s.length||(cand.s.length===prev.s.length&&cand.b>prev.b)){
+        POW_REWRITES.set(v,cand);
+      }
+    }
+  }
+  return POW_REWRITES;
+}
+function powRewriteForInt(n){
+  if(!Number.isSafeInteger(n)||Math.abs(n)<POW_REWRITE_LIMIT) return null;
+  const hit=ensurePowRewrites().get(Math.abs(n));
+  if(!hit) return null;
+  return n<0?('-'+hit.s):hit.s;
+}
 function midiName(midi){ return NN[((midi%12)+12)%12]+(Math.floor(midi/12)-1); }
 function noteMidi(nm){
   const m=nm.match(/^([A-Ga-g])(#|b)?(-?\d+)$/);
@@ -673,10 +708,19 @@ function tokenize(s){
     const c=s[i];
     if(/\s/.test(c)){i++;continue;}
     if('+-*/^()'.includes(c)){toks.push({t:c});i++;continue;}
-    let m=s.slice(i).match(/^(\d+\.?\d*|\.\d+)([c¢](?![A-Za-z0-9_#]))?/);
+    let m=s.slice(i).match(/^(\d+\.?\d*|\.\d+)((?:Hz|hz|HZ)(?![A-Za-z0-9_#])|[c¢](?![A-Za-z0-9_#]))?/);
     if(m){
-      if(m[2]) toks.push({t:'cent',v:parseFloat(m[1])});
-      else toks.push({t:'n',v:parseFloat(m[1])});
+      if(m[2]) toks.push({t:/^(?:Hz|hz|HZ)$/.test(m[2])?'hz':'cent',v:parseFloat(m[1])});
+      else {
+        toks.push({t:'n',v:parseFloat(m[1])});
+        const after=i+m[0].length;
+        const hz=s.slice(after).match(/^\s+(?:Hz|hz|HZ)(?![A-Za-z0-9_#])/);
+        if(hz){
+          toks[toks.length-1]={t:'hz',v:parseFloat(m[1])};
+          i=after+hz[0].length;
+          continue;
+        }
+      }
       i+=m[0].length; continue;
     }
     m=s.slice(i).match(/^[A-Za-z][\w#]*/);
@@ -726,6 +770,7 @@ function parseExpr(s){
   function parseB(){ const t=eat(); if(!t) throw new Error('unexpected end');
     if(t.t==='n') return {op:'num',v:t.v};
     if(t.t==='cent') return centNum(t.v);
+    if(t.t==='hz') return {op:'hz',v:t.v};
     if(t.t==='note') return {op:'note',midi:noteMidi(t.v)};
     if(t.t==='id') return {op:'ref',v:t.v};
     if(t.t==='('){const e=parseE();const c=eat();if(!c||c.t!==')')throw new Error('missing )');return e;}
@@ -738,6 +783,7 @@ function parseExpr(s){
 function evalAST(n,resolve){
   switch(n.op){
     case 'num': return n.v;
+    case 'hz': return n.v;
     case 'note': return settings.A4*Math.pow(2,(n.midi-69)/12);
     case 'ref': return resolve(n.v);
     case 'neg': return -evalAST(n.r,resolve);
@@ -795,14 +841,17 @@ function niceFrac(v){
   return null;
 }
 function fmtNum(v){
-  if(Number.isInteger(v)) return String(v);
+  if(Number.isInteger(v)){
+    const pw=powRewriteForInt(v);
+    return pw||String(v);
+  }
   const fr=niceFrac(v);
   if(fr) return fr[1]===1?String(fr[0]):fr[0]+'/'+fr[1];
   return Number(v.toPrecision(12)).toString();
 }
 function pureNum(ast){
   switch(ast.op){
-    case 'num': return true;
+    case 'num': case 'hz': return true;
     case 'neg': return pureNum(ast.r);
     case '+': case '-': case '*': case '/': case '^':
       return pureNum(ast.l)&&pureNum(ast.r);
@@ -821,6 +870,7 @@ function collect(ast){
       if(m!=null && m%1200!==0) return {bases:[],q:1,c:m};
       return {bases:[],q:v,c:0};
     }
+    case 'hz': return {bases:[],q:ast.v,c:0};
     case 'note': case 'ref': return {bases:[ast],q:1,c:0};
     case '*': {
       const a=collect(ast.l), b=collect(ast.r);
@@ -883,6 +933,7 @@ function printHard(col){
 function printAst(ast,pp){
   switch(ast.op){
     case 'num': return fmtNum(ast.v);
+    case 'hz': return fmtNum(ast.v)+' Hz';
     case 'note': return midiName(ast.midi);
     case 'ref': return ast.v;
     case 'neg': return '-'+printAst(ast.r,3);
@@ -1207,6 +1258,76 @@ function envOf(row){
   if(!row||!row.adsr) return g; const o=row.adsr;
   return { a:o.a??g.a, d:o.d??g.d, s:o.s??g.s, r:o.r??g.r };
 }
+function shepardConfigOf(row){
+  const base=synth.shepard||defaultShepard();
+  const override=(row&&row.wave==='shepard'&&row.shepard)?row.shepard:{};
+  return {
+    spacing:String(override.spacing??base.spacing??'1200c'),
+    low:String(override.low??base.low??'20 Hz'),
+    high:String(override.high??base.high??'20000 Hz'),
+    limit:Math.max(16,Math.min(128,Math.round(+override.limit||+base.limit||64)))
+  };
+}
+function evalExprWithRefs(ast){
+  return evalAST(ast,name=>{
+    const r=findRow(name);
+    if(r){
+      if(r.lastFreq!=null) return r.lastFreq;
+      return computeF0(r);
+    }
+    const members=allRows().filter(x=>x._groups&&x._groups.has(name));
+    if(members.length){
+      let best=null;
+      for(const m of members){
+        if(m.lastFreq!=null&&(best==null||m._lt>best._lt)) best=m;
+      }
+      if(best) return best.lastFreq;
+      for(const m of members){ try{return computeF0(m);}catch(e){} }
+    }
+    throw new Error('unknown row or group "'+name+'"');
+  });
+}
+function astHas(ast,pred){
+  if(!ast) return false;
+  if(pred(ast)) return true;
+  if(ast.r&&astHas(ast.r,pred)) return true;
+  if(ast.l&&astHas(ast.l,pred)) return true;
+  return false;
+}
+function parseShepardSpacing(expr){
+  const src=String(expr||'').trim();
+  if(!src) throw new Error('spacing expression is empty');
+  const ast=parseExpr(src);
+  if(astHas(ast,n=>n.op==='hz'||n.op==='note'||n.op==='ref')){
+    throw new Error('spacing must be dimensionless (no Hz/notes/row/group refs)');
+  }
+  const ratio=evalAST(ast,()=>{ throw new Error('invalid spacing reference'); });
+  if(!(ratio>0)||!isFinite(ratio)) throw new Error('spacing must be a positive ratio');
+  if(Math.abs(ratio-1)<1e-12) throw new Error('spacing cannot be 1');
+  return ratio;
+}
+function evalShepardFrequencyStrict(expr){
+  const src=String(expr||'').trim();
+  if(!src) throw new Error('frequency expression is empty');
+  const ast=parseExpr(src);
+  const v=evalExprWithRefs(ast);
+  if(!(v>0)||!isFinite(v)) throw new Error('frequency must be positive');
+  return v;
+}
+function evalShepardFrequency(expr,row,fallback){
+  try{ return evalShepardFrequencyStrict(expr); }
+  catch(e){ return fallback; }
+}
+function evalShepardSpacing(expr){
+  try{ return parseShepardSpacing(expr); }
+  catch(e){ return 2; }
+}
+function fmtEvalFreq(v){
+  return fmtHz(v)+' Hz · '+nearestNoteStr(v);
+}
+function fmtEvalSpacing(v){
+  return '×'+Number(v.toPrecision(10))+' · '+(1200*Math.log2(v)).toFixed(3)+'¢';
+}
 function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   ensureAudio();
   const ex=voices.get(key);
@@ -1226,7 +1347,37 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   g.gain.setTargetAtTime(peak*env.s,t+env.a,env.d/3);
   g.connect(master);
   const oscs=[];
-  if(wv==='custom'){
+  if(wv==='shepard'){
+    const sc=shepardConfigOf(row);
+    const q=evalShepardSpacing(sc.spacing);
+    const low=evalShepardFrequency(sc.low,row,20);
+    const high=evalShepardFrequency(sc.high,row,20000);
+    const lo=Math.max(1,Math.min(low,high));
+    const hi=Math.max(lo,Math.max(low,high));
+    const step=Math.log2(q);
+    const transition=Math.max(.08,Math.abs(step)*1.5);
+    const center=Math.floor(sc.limit/2);
+    const normParts=[];
+    for(let i=-center;i<=sc.limit-center;i++){
+      const pf=f*Math.pow(q,i);
+      if(!(pf>20&&pf<actx.sampleRate/2)) continue;
+      const lf=Math.log2(pf);
+      const hpU=(lf-Math.log2(lo))/transition+.5;
+      const hpUClamp=Math.max(0,Math.min(1,hpU));
+      const hp=.5-.5*Math.cos(Math.PI*hpUClamp);
+      const lpU=(Math.log2(hi)-lf)/transition+.5;
+      const lpUClamp=Math.max(0,Math.min(1,lpU));
+      const lp=.5-.5*Math.cos(Math.PI*lpUClamp);
+      const gain=hp*lp;
+      if(gain>.002) normParts.push({pf,gain});
+    }
+    const gainNorm=normParts.length?1/Math.max(.001,normParts.reduce((s,p)=>s+p.gain,0)):1;
+    for(const p of normParts){
+      const o=actx.createOscillator(); o.type='sine'; o.frequency.value=p.pf;
+      const og=actx.createGain(); og.gain.value=p.gain*gainNorm;
+      o.connect(og); og.connect(g); o.start(t); oscs.push(o);
+    }
+  } else if(wv==='custom'){
     const parts=(row&&row.wave==='custom'&&row.partials&&row.partials.length)?row.partials:synth.partials;
     const act=parts.filter(p=>p&&p.g>0.002&&p.r>0);
     if(!act.length) act.push({r:1,g:1,d:0});
@@ -2600,6 +2751,13 @@ function drawView(v){
         if(wv==='custom'){
           const parts=(vv.row&&vv.row.wave==='custom'&&vv.row.partials)||synth.partials;
           ratios=parts.filter(p=>p.g>0.02&&p.r>1.001).map(p=>p.r);
+        } else if(wv==='shepard'){
+          const sc=shepardConfigOf(vv.row);
+          const q=evalShepardSpacing(sc.spacing);
+          ratios=[];
+          for(let i=1;i<=Math.min(sc.limit,16);i++){
+            ratios.push(Math.pow(q,i),1/Math.pow(q,i));
+          }
         } else if(wv==='sine') ratios=[];
         else if(wv==='square'||wv==='triangle') ratios=[3,5,7];
         else ratios=[2,3,4,5,6,7,8];
@@ -4636,7 +4794,7 @@ function openHelpModal(){
    ['Getting started','play','Play & sustain','<h3>Play &amp; sustain</h3><p>Click or touch a pad to sound it. Drag across the canvas to move the voice through adjacent pads; multitouch gives independent fingers and voices. Hold Shift, or tap <b>SUS</b>, to keep released notes alive. While sustain is on, retriggering the same pad toggles that sustained voice off.</p><p>The pad is determined by the shared Voronoi map, not only by its row. Identical frequencies can merge into one region, while exact-frequency highlights remain visible across rows.</p>'],
    ['Getting started','navigation','Rows, views & scrolling','<h3>Rows, views &amp; scrolling</h3><p>Rows are scale lanes. Tabs contain independently scrollable stacks of views, and each view has its own horizontal frequency range, ruler, and bottom range control.</p><ul><li>Wheel or touchpad over the playing area: scroll vertically.</li><li>Right scrollbar: drag the visible stack position.</li><li>Bottom range bar: drag the range or handles to pan/zoom.</li><li>Rulers and range bars stay pinned for every visible view, then are pushed away by the next view.</li><li>Row bottom edge: resize. Row left handle: reorder or move between views.</li><li>Collapsed-row run: use the restore button to expand the whole run.</li></ul>'],
    ['Getting started','sequencer','Sequencer shelf','<h3>Sequencer shelf (MVP)</h3><p>Use the toolbar <b>Seq</b> toggle to open the bottom shelf sequencer. The current MVP uses a row-lane timeline: x=time, y=rows, and note colours reflect pitch. Notes that overlap on one row receive independent vertical slots, and the lane body scrolls vertically.</p><ul><li><b>Play / Stop</b> controls transport. Space also toggles play; Stop disarms recording.</li><li><b>Rec</b> arms AudioContext-timestamped capture of live pad/binding notes.</li><li><b>Snap</b> sets grid division for editing and quantization.</li><li><b>Quantize rec</b> snaps captured note starts/durations to the selected grid.</li><li>Choose <b>Auto</b>, <b>Select</b>, <b>Move</b>, <b>Place</b>, or <b>Delete</b>. Select drags a marquee; Auto uses context to select, move, create, resize, and delete.</li><li>Drag the playhead triangle to seek, or double-click the timeline. Zoom and range controls navigate the explicit loop length.</li><li>Drag the shelf’s top edge to resize; toolbars stay fixed while note lanes scroll.</li></ul><p>Sequencer notes store row+ratio targets, so they follow row retuning and group-driven tuning changes. Timeline colours and chord tags use a snapshot of row tuning at each beat, not the app’s current live tuning state. <b>Loop bars</b> is the explicit song/loop length for this MVP; playback wraps at that boundary.</p>'],
-   ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
+   ['Getting started','expressions','Pitch expressions','<h3>Pitch expressions</h3><p>An <b>f₀</b> expression may use notes, arithmetic, cents, Hz, row references, or group references: <code>C3*3/2</code>, <code>A4+150c</code>, <code>2000 Hz + 7¢</code>, <code>white/2</code>, or <code>keys</code>. A group resolves to the most recently played pad in any member row, including another tab.</p><p>Cents use 100¢ per equal-tempered semitone. Shepard cutoff expressions use the same pitch syntax. The header and Spawn use the soft expression form to preserve musical ratios; the row editor’s Simplify button deliberately performs a stronger octave/note rewrite.</p>'],
    ['Getting started','spawn','Spawn & assign','<h3>Spawn &amp; assign</h3><h4>Spawn</h4><p>The toolbar Spawn uses a template row (type/scale/sound/pattern) and only replaces f₀ from the clicked pad ratio. Use a row&rsquo;s <b>Tpl</b> button (eyedropper workflow) to copy that row into the toolbar template.</p><p>Row-header Spawn creates a shifted copy of that specific row instead. Hold Shift while spawning to force absolute-pitch simplification.</p><h4>Assign</h4><p>Arm Assign, select a pad, then press a computer key or a MIDI note. Normal bindings follow the row as f₀ changes. Hold Shift to create a fixed-Hz binding and ruler pin instead. In the Bindings manager, a single trigger can play a sequence/chord using <code>row*ratio, row*ratio, =440</code>.</p>'],
    ['Getting started','projects','Projects & sharing','<h3>Projects &amp; sharing</h3><p><b>Save</b> stores named projects in this browser and thumbnails their current canvas. <b>Load</b> opens the project browser. <b>New</b> starts a small blank scene.</p><p><b>Share</b> compresses the workspace into a URL fragment. Settings also provides raw JSON export/import and the project browser supports files. The automatic session restore is separate from named saves.</p>'],
    ['Row settings','roweditor','Overview','<h3>Row settings overview</h3><p>Open a row by double-clicking its label or pressing its gear button. Edit the ID, label, comma-separated group memberships, f₀ expression, scale type, mute state, colours, and per-row synthesis.</p><p>An empty label displays the row ID. A muted row is still playable and still updates its last frequency, so it can be a silent tuning/controller source for rows that reference it.</p>'],
@@ -4721,8 +4879,8 @@ function openWhatsNewModal(){
   document.getElementById('newsClose').onclick=closeModal;
 }
 
-function adsrOverridesOn(r){ return !!(r.wave||r.adsr.a!=null||r.adsr.d!=null||r.adsr.s!=null||r.adsr.r!=null); }
-const WAVE_OPTS=[['sine','Sine'],['triangle','Triangle'],['sawtooth','Sawtooth'],['square','Square'],['custom','Custom partials']];
+function adsrOverridesOn(r){ return !!(r.wave||r.shepard||r.adsr.a!=null||r.adsr.d!=null||r.adsr.s!=null||r.adsr.r!=null); }
+const WAVE_OPTS=[['sine','Sine'],['triangle','Triangle'],['sawtooth','Sawtooth'],['square','Square'],['shepard','Shepard tone'],['custom','Custom partials']];
 
 function partialsHTML(prefix,parts){
   return `<div style="flex:1;display:flex;gap:4px;align-items:flex-start;flex-wrap:wrap">`+
@@ -4800,6 +4958,7 @@ function openRowModal(r){
     <div class="mhelp">expressions can ref a group → most recently played pad in ANY member row (even on another tab)</div>
     <div class="frow"><label>f₀ expr (Hz)</label><input type="text" id="mExpr" value="${r.expr.replace(/"/g,'&quot;')}">
       <button id="mSimplify" style="flex:none" title="Hard-simplify: fold octaves into the note">simplify</button></div>
+    <div class="mhelp" id="mExprEval"></div>
     <div class="mhelp">notes (C4, A#3), +−* /^ (), row/group refs · cents: C3+50c, 100c = semitone<br>simplify (hard): C3*2 → C4 · D3*3/2 → D2*3 · C3+200c → D3 · ratios beat cents<br>(headers &amp; spawning use the SOFT form: C3*2, white/2, C3+200c stay as-is)</div>
   </section>
   <section class="msec"><h3 class="msecT">Scale generator</h3>
@@ -4864,6 +5023,16 @@ function openRowModal(r){
         ${partialsHTML('mRP',rp)}
       </div>
       <div class="mhelp" id="mRPh" style="display:${r.wave==='custom'?'block':'none'}">${PART_HELP}</div>
+      <div id="mShepardRow" style="display:${r.wave==='shepard'?'block':'none'}">
+        <div class="frow"><label>Spacing</label><input type="text" id="mShSpacing" value="${(r.shepard&&r.shepard.spacing)||synth.shepard.spacing}" spellcheck="false"></div>
+        <div class="mhelp" id="mShSpacingEval"></div>
+        <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mShHigh" value="${(r.shepard&&r.shepard.high)||synth.shepard.high}" spellcheck="false"></div>
+        <div class="mhelp" id="mShHighEval"></div>
+        <div class="frow"><label>High-pass cutoff</label><input type="text" id="mShLow" value="${(r.shepard&&r.shepard.low)||synth.shepard.low}" spellcheck="false"></div>
+        <div class="mhelp" id="mShLowEval"></div>
+        <div class="frow"><label>Partial limit</label><input type="number" id="mShLimit" min="16" max="128" value="${(r.shepard&&r.shepard.limit)||synth.shepard.limit}"></div>
+        <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz + 7¢, C4*3/2, row/group refs)</div>
+      </div>
       <div class="frow"><label>ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
         <div class="adsr-group"><input type="range" id="mSA" min="1" max="500" value="${a0}"><output id="mSAv">${a0}</output><label>A ms</label></div>
         <div class="adsr-group"><input type="range" id="mSD" min="1" max="1000" value="${d0}"><output id="mSDv">${d0}</output><label>D ms</label></div>
@@ -4882,6 +5051,45 @@ function openRowModal(r){
   </div></div></div>`,'inner-scroll');
   document.getElementById('mRat').value=r.ratiosTxt;
   const $=id=>document.getElementById(id);
+  const setEval=(id,msg,bad=false)=>{
+    const el=$(id); if(!el) return;
+    el.textContent=msg;
+    el.style.color=bad?'var(--danger)':'#6f7f9c';
+  };
+  const updateEvalHints=()=>{
+    try{
+      const prevExpr=r.expr;
+      const prevAst=r._astSrc;
+      const prevTree=r._ast;
+      r.expr=$('mExpr').value;
+      r._astSrc=null;
+      const f=computeF0(r);
+      setEval('mExprEval','= '+fmtEvalFreq(f),false);
+      r.expr=prevExpr;
+      r._astSrc=prevAst;
+      r._ast=prevTree;
+    }catch(e){
+      setEval('mExprEval','⚠ '+e.message,true);
+    }
+    if($('mSnd').checked&&$('mWave').value==='shepard'){
+      try{
+        const q=parseShepardSpacing($('mShSpacing').value);
+        setEval('mShSpacingEval','= '+fmtEvalSpacing(q),false);
+      }catch(e){ setEval('mShSpacingEval','⚠ '+e.message,true); }
+      try{
+        const hi=evalShepardFrequencyStrict($('mShHigh').value);
+        setEval('mShHighEval','= '+fmtEvalFreq(hi),false);
+      }catch(e){ setEval('mShHighEval','⚠ '+e.message,true); }
+      try{
+        const lo=evalShepardFrequencyStrict($('mShLow').value);
+        setEval('mShLowEval','= '+fmtEvalFreq(lo),false);
+      }catch(e){ setEval('mShLowEval','⚠ '+e.message,true); }
+    } else {
+      setEval('mShSpacingEval','');
+      setEval('mShHighEval','');
+      setEval('mShLowEval','');
+    }
+  };
   const syncT=()=>{ const t=$('mType').value;
     modalBody.querySelectorAll('[data-t]').forEach(el=>{
       if(el.dataset.t!==t){ el.style.display='none'; return; }
@@ -4920,10 +5128,21 @@ function openRowModal(r){
       if($('mSnd').checked){
         r.wave=$('mWave').value;
         r.partials=(r.wave==='custom')?rp.map(p=>({...p})):null;
+        r.shepard=(r.wave==='shepard')?{
+          spacing:$('mShSpacing').value.trim(), low:$('mShLow').value.trim(),
+          high:$('mShHigh').value.trim(), limit:Math.max(16,Math.min(128,parseInt($('mShLimit').value)||64))
+        }:null;
+        if(r.wave==='shepard'){
+          parseShepardSpacing(r.shepard.spacing);
+          const lowF=evalShepardFrequencyStrict(r.shepard.low);
+          const highF=evalShepardFrequencyStrict(r.shepard.high);
+          if(Math.abs(Math.log2(highF/lowF))<0.05) throw new Error('cutoff range is too narrow');
+        }
         r.adsr={a:+$('mSA').value/1000, d:+$('mSD').value/1000, s:+$('mSS').value/100, r:+$('mSR').value/1000};
-      } else { r.wave=''; r.partials=null; r.adsr={a:null,d:null,s:null,r:null}; }
+      } else { r.wave=''; r.partials=null; r.shepard=null; r.adsr={a:null,d:null,s:null,r:null}; }
+      updateEvalHints();
       rebuild();
-    }catch(e){ err.textContent=e.message; }
+    }catch(e){ err.textContent=e.message; updateEvalHints(); }
   };
   const defaultPatLen=()=>{
     const t=$('mType').value;
@@ -5024,7 +5243,8 @@ function openRowModal(r){
   };
   $('mSnd').onchange=e=>{ $('mSndBox').style.display=e.target.checked?'block':'none'; applyPreview(); };
   $('mWave').onchange=e=>{ $('mRProw').style.display=e.target.value==='custom'?'flex':'none';
-    $('mRPh').style.display=e.target.value==='custom'?'block':'none'; applyPreview(); };
+    $('mRPh').style.display=e.target.value==='custom'?'block':'none';
+    $('mShepardRow').style.display=e.target.value==='shepard'?'block':'none'; applyPreview(); };
   $('mSimplify').onclick=e=>{ e.preventDefault();
     try{ $('mExpr').value=simplifyHardText($('mExpr').value); }
     catch(err){ $('mErr').textContent=err.message; }
@@ -5032,7 +5252,7 @@ function openRowModal(r){
   };
   wirePartials('mRP',()=>rp,ps=>{rp=ps;},applyPreview);
   ['SA','SD','SS','SR'].forEach(k=>{ $('m'+k).oninput=e=>{ $('m'+k+'v').textContent=e.target.value; applyPreview(); }; });
-  ['mLabel','mGroups','mExpr','mHdiv','mAmax','mSubs','mRat','mRep','mMute','mCol'].forEach(id=>{
+  ['mLabel','mGroups','mExpr','mHdiv','mAmax','mSubs','mRat','mRep','mMute','mCol','mShSpacing','mShLow','mShHigh','mShLimit'].forEach(id=>{
     const el=$(id); if(!el) return;
     const ev=(el.tagName==='TEXTAREA'||el.type==='text'||el.type==='number'||el.type==='color')?'input':'change';
     el.addEventListener(ev,applyPreview);
@@ -5042,6 +5262,7 @@ function openRowModal(r){
   $('mRep').disabled=!$('mRepOn').checked;
   if(r.usePat) renderPat();
   syncExplicitMask(true);
+  updateEvalHints();
   $('mPreset').onchange=e=>{
     const name=e.target.value;
     if(name){
@@ -5111,8 +5332,12 @@ function openRowModal(r){
       if($('mSnd').checked){
         r.wave=$('mWave').value;
         r.partials=(r.wave==='custom')?readPartialsUI('mRP'):null;
+        r.shepard=(r.wave==='shepard')?{
+          spacing:$('mShSpacing').value.trim(), low:$('mShLow').value.trim(),
+          high:$('mShHigh').value.trim(), limit:Math.max(16,Math.min(128,parseInt($('mShLimit').value)||64))
+        }:null;
         r.adsr={a:+$('mSA').value/1000, d:+$('mSD').value/1000, s:+$('mSS').value/100, r:+$('mSR').value/1000};
-      } else { r.wave=''; r.partials=null; r.adsr={a:null,d:null,s:null,r:null}; }
+      } else { r.wave=''; r.partials=null; r.shepard=null; r.adsr={a:null,d:null,s:null,r:null}; }
       committed=true;
       closeModal(); rebuild();
     }catch(e){ err.textContent=e.message; }
@@ -5267,6 +5492,7 @@ function importWSSafe(txt){
   const rowObjs=d.rows.map(o=>mkRow(o));
   rowObjs.forEach(r=>{
     r.partials=partsNormalize(r.partials);
+    if(r.shepard) r.shepard=Object.assign(defaultShepard(),r.shepard);
     r._seqF0Override=null;
   });
   const byId=new Map(rowObjs.map(r=>[r.id,r]));
@@ -5325,6 +5551,7 @@ function importWSSafe(txt){
   if(d.settings) Object.assign(settings,d.settings);
   document.body.classList.toggle('hideSliders',!!settings.slidersHidden);
   if(d.synth) Object.assign(synth,d.synth);
+  synth.shepard=Object.assign(defaultShepard(),synth.shepard||{});
   synth.partials=partsNormalize(synth.partials)||defaultParts();
   if(d.midi){
     midi.bendRange=d.midi.bendRange||48; midi.mono=!!d.midi.mono;
@@ -5366,7 +5593,7 @@ function exportWS(){
     activeTab:tabs.indexOf(activeTab),
     rows:allRows().map(r=>({id:r.id,label:r.label,expr:r.expr,type:r.type,groups:r.groups,ratiosTxt:r.ratiosTxt,
       repeatOct:r.repeatOct,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
-      usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,
+      usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,shepard:r.shepard,
       adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
     sequencer:{
@@ -5394,12 +5621,23 @@ function openGlobalModal(){
   <div class="modalScroll">
   <section class="msec"><h3 class="msecT">Tuning &amp; default sound</h3>
     <div class="frow"><label>A4 (tuning ref)</label><input type="number" id="mA4" min="100" max="1000" step="0.01" value="${settings.A4}"><span style="font-size:.8rem;flex:none">Hz</span></div>
+    <div class="mhelp" id="mA4Eval">A4 = ${fmtEvalFreq(settings.A4)}</div>
     <div class="frow"><label>Default wave</label><select id="mGWave">
       ${WAVE_OPTS.map(([vv,n])=>`<option value="${vv}"${synth.wave===vv?' selected':''}>${n}</option>`).join('')}</select></div>
     <div class="frow" id="mGProw" style="display:${synth.wave==='custom'?'flex':'none'}"><label>Partials</label>
       ${partialsHTML('mGP',synth.partials)}
     </div>
     <div class="mhelp" id="mGPh" style="display:${synth.wave==='custom'?'block':'none'}">${PART_HELP}</div>
+    <div id="mShepardBox" style="display:${synth.wave==='shepard'?'block':'none'}">
+      <div class="frow"><label>Spacing</label><input type="text" id="mGShSpacing" value="${synth.shepard.spacing}" spellcheck="false"></div>
+      <div class="mhelp" id="mGShSpacingEval"></div>
+      <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mGShHigh" value="${synth.shepard.high}" spellcheck="false"></div>
+      <div class="mhelp" id="mGShHighEval"></div>
+      <div class="frow"><label>High-pass cutoff</label><input type="text" id="mGShLow" value="${synth.shepard.low}" spellcheck="false"></div>
+      <div class="mhelp" id="mGShLowEval"></div>
+      <div class="frow"><label>Partial limit</label><input type="number" id="mGShLimit" min="16" max="128" value="${synth.shepard.limit}"></div>
+      <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz + 7¢, C4*3/2, row/group refs)</div>
+    </div>
     <div class="frow"><label>Default ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
       <div class="adsr-group"><input type="range" id="mGA" min="1" max="500" value="${sv.a}"><output id="mGAv">${sv.a}</output><label>A ms</label></div>
       <div class="adsr-group"><input type="range" id="mGD" min="1" max="1000" value="${sv.d}"><output id="mGDv">${sv.d}</output><label>D ms</label></div>
@@ -5492,9 +5730,50 @@ function openGlobalModal(){
   </div>
   <div class="modalFoot"><div class="mbtns"><button id="mCancel">Close</button><button class="accent" id="mSave">Save</button></div></div></div>`,'inner-scroll');
   const $=id=>document.getElementById(id);
+  const setEval=(id,msg,bad=false)=>{
+    const el=$(id); if(!el) return;
+    el.textContent=msg;
+    el.style.color=bad?'var(--danger)':'#6f7f9c';
+  };
+  const updateGlobalEvalHints=()=>{
+    const a4v=Math.max(100,Math.min(1000,parseFloat($('mA4').value)||440));
+    setEval('mA4Eval','A4 = '+fmtEvalFreq(a4v),false);
+    if(synth.wave!=='shepard'){
+      setEval('mGShSpacingEval','');
+      setEval('mGShLowEval','');
+      setEval('mGShHighEval','');
+      return;
+    }
+    try{
+      const q=parseShepardSpacing($('mGShSpacing').value);
+      setEval('mGShSpacingEval','= '+fmtEvalSpacing(q),false);
+    }catch(e){ setEval('mGShSpacingEval','⚠ '+e.message,true); }
+    try{
+      const hi=evalShepardFrequencyStrict($('mGShHigh').value);
+      setEval('mGShHighEval','= '+fmtEvalFreq(hi),false);
+    }catch(e){ setEval('mGShHighEval','⚠ '+e.message,true); }
+    try{
+      const lo=evalShepardFrequencyStrict($('mGShLow').value);
+      setEval('mGShLowEval','= '+fmtEvalFreq(lo),false);
+    }catch(e){ setEval('mGShLowEval','⚠ '+e.message,true); }
+  };
   $('mGWave').onchange=e=>{ synth.wave=e.target.value;
     $('mGProw').style.display=synth.wave==='custom'?'flex':'none';
-    $('mGPh').style.display=synth.wave==='custom'?'block':'none'; };
+    $('mGPh').style.display=synth.wave==='custom'?'block':'none';
+    $('mShepardBox').style.display=synth.wave==='shepard'?'block':'none';
+    updateGlobalEvalHints(); };
+  ['Spacing','Low','High','Limit'].forEach(k=>{
+    const id=k==='Spacing'? 'mGShSpacing':k==='Low'? 'mGShLow':k==='High'? 'mGShHigh':'mGShLimit';
+    $(id).oninput=()=>{
+      synth.shepard=synth.shepard||defaultShepard();
+      if(k==='Spacing') synth.shepard.spacing=$(id).value.trim();
+      if(k==='Low') synth.shepard.low=$(id).value.trim();
+      if(k==='High') synth.shepard.high=$(id).value.trim();
+      if(k==='Limit') synth.shepard.limit=Math.max(16,Math.min(128,parseInt($(id).value)||64));
+      updateGlobalEvalHints();
+    };
+  });
+  $('mA4').oninput=updateGlobalEvalHints;
   wirePartials('mGP',()=>synth.partials,ps=>{synth.partials=ps;});
   const bind=(id,key,scale,out)=>{
     $(id).oninput=e=>{ synth[key]=+e.target.value*scale; $(out).textContent=e.target.value;
@@ -5570,12 +5849,21 @@ function openGlobalModal(){
   };
   $('mCancel').onclick=closeModal;
   $('mSave').onclick=()=>{
+    if(synth.wave==='shepard'){
+      try{
+        parseShepardSpacing(synth.shepard.spacing);
+        const lowF=evalShepardFrequencyStrict(synth.shepard.low);
+        const highF=evalShepardFrequencyStrict(synth.shepard.high);
+        if(Math.abs(Math.log2(highF/lowF))<0.05) throw new Error('cutoff range is too narrow');
+      }catch(e){ hint('Shepard settings: '+e.message); updateGlobalEvalHints(); return; }
+    }
     settings.A4=Math.max(100,Math.min(1000,parseFloat($('mA4').value)||440));
     settings.grid=$('mGrid').checked;
     settings.padLabels=$('mPadLbl').checked;
     for(const r of allRows()) r._astSrc=null;
     closeModal(); rebuild();
   };
+  updateGlobalEvalHints();
 }
 
 /* ================= projects: storage, thumbnails, share ================= */
