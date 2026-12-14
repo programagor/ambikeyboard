@@ -1142,6 +1142,20 @@ function inferExplicitLabelMulExprFromRow(row){
   }
   return null;
 }
+function spawnRatioExprFromPad(pt,fallbackRatio){
+  const fb=fmtNum(fallbackRatio);
+  if(!pt||!pt.spawn) return fb;
+  const raw=String(pt.spawn).trim();
+  if(!raw.startsWith('*')) return fb;
+  const expr=raw.slice(1).trim();
+  if(!expr) return fb;
+  try{
+    const simp=simplifyText(expr);
+    return tryEvalRatio(simp)!=null ? simp : fb;
+  }catch(e){
+    return fb;
+  }
+}
 function ratioLineFromParsed(e){
   if(e.y!=null) return `${e.s}, ${e.color||''}, ${e.label||''}, ${e.y}`;
   if(e.label&&e.color) return `${e.s}, ${e.color}, ${e.label}`;
@@ -3612,7 +3626,13 @@ function doSpawn(pt,absolute){
     nr=rowFromTemplate(expr);
     nr.label=spawnLabel(src.label||src.id,pt.label);
   }
-  const labelRatioExpr=(src&&src.type==='explicit'&&tryEvalRatio(pt.label)!=null)?pt.label:fmtNum(ratio);
+  if(src&&src.type==='explicit'&&nr.type==='explicit'){
+    const srcBase=inferExplicitLabelMulExprFromRow(src)
+      || (src.explicitLabelMulExpr&&String(src.explicitLabelMulExpr).trim())
+      || ((src.explicitLabelMul&&src.explicitLabelMul>0)?fmtNum(src.explicitLabelMul):'1');
+    nr.explicitLabelMulExpr=normalizeRatioExprForLabels(srcBase);
+  }
+  const labelRatioExpr=spawnRatioExprFromPad(pt,ratio);
   relabelExplicitForSpawn(nr,labelRatioExpr);
   const afterRow=findRow(spawnArm.afterId)||src;
   const vv=viewOfRow(afterRow);
