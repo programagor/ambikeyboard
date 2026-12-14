@@ -407,14 +407,15 @@ function mkRow(o){ return Object.assign({
   id: nextRowId(), label:'', expr:'C4', type:'harmonic', groups:'',
   ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
-  explicitLabelMul:null,
+  explicitLabelMul:null, explicitLabelMulExpr:null,
   mute:false, wave:'', partials:null, shepard:null, adsr:{a:null,d:null,s:null,r:null},
   height:95, lastFreq:null, lastExpr:null, _lt:0, _ast:null, _astSrc:null, _f0:null, _seqF0Override:null, _err:null
 }, o); }
 function rowTemplateFrom(row){
   const adsr=row.adsr||{};
   return {
-    type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct, explicitLabelMul:row.explicitLabelMul,
+    type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct,
+    explicitLabelMul:row.explicitLabelMul, explicitLabelMulExpr:row.explicitLabelMulExpr,
     etDiv:row.etDiv, amax:row.amax, subs:row.subs, yCurve:row.yCurve, hdiv:row.hdiv,
     colMix:row.colMix, color:row.color, usePat:row.usePat, patLen:row.patLen, pat:row.pat, patOp:row.patOp,
     mute:row.mute, wave:row.wave, partials:row.partials?row.partials.map(p=>({...p})):null,
@@ -1125,22 +1126,30 @@ function ratioLineFromParsed(e){
   if(e.color) return `${e.s}, ${e.color}`;
   return e.s;
 }
-function relabelExplicitForSpawn(row,ratio){
-  if(row.type!=='explicit'||!isFinite(ratio)||ratio<=0) return;
+function relabelExplicitForSpawn(row,ratioExpr){
+  if(row.type!=='explicit') return;
+  const normRatio=String(ratioExpr||'').trim();
+  if(!normRatio) return;
   let parsed;
   try{ parsed=parseRatios(row.ratiosTxt); }catch(e){ return; }
-  const baseMul=(row.explicitLabelMul&&row.explicitLabelMul>0)?row.explicitLabelMul:1;
-  const nextMul=baseMul*ratio;
+  const baseExpr=(row.explicitLabelMulExpr&&String(row.explicitLabelMulExpr).trim())
+    || ((row.explicitLabelMul&&row.explicitLabelMul>0)?fmtNum(row.explicitLabelMul):'1');
+  let nextExpr;
+  try{ nextExpr=simplifyText('('+baseExpr+')*('+normRatio+')'); }
+  catch(e){ return; }
   let touched=false;
   for(const e of parsed){
     try{
-      const prevAuto=simplifyText('('+fmtNum(baseMul)+')*('+e.s+')');
+      const prevAuto=simplifyText('('+baseExpr+')*('+e.s+')');
       if(e.label&&e.label!==prevAuto) continue;
-      e.label=simplifyText('('+fmtNum(nextMul)+')*('+e.s+')');
+      e.label=simplifyText('('+nextExpr+')*('+e.s+')');
       touched=true;
     }catch(err){}
   }
-  if(touched) row.explicitLabelMul=nextMul;
+  if(touched){
+    row.explicitLabelMulExpr=nextExpr;
+    row.explicitLabelMul=tryEvalRatio(nextExpr)||null;
+  }
   row.ratiosTxt=parsed.map(ratioLineFromParsed).join('\n');
 }
 
@@ -3577,8 +3586,8 @@ function doSpawn(pt,absolute){
     nr=rowFromTemplate(expr);
     nr.label=spawnLabel(src.label||src.id,pt.label);
   }
-  const labelRatio=(src&&src.type==='explicit')?(tryEvalRatio(pt.label)||ratio):ratio;
-  relabelExplicitForSpawn(nr,labelRatio);
+  const labelRatioExpr=(src&&src.type==='explicit'&&tryEvalRatio(pt.label)!=null)?pt.label:fmtNum(ratio);
+  relabelExplicitForSpawn(nr,labelRatioExpr);
   const afterRow=findRow(spawnArm.afterId)||src;
   const vv=viewOfRow(afterRow);
   const idx=vv.rows.indexOf(afterRow);
@@ -5582,6 +5591,7 @@ function importWSSafe(txt){
   rowObjs.forEach(r=>{
     r.partials=partsNormalize(r.partials);
     if(r.shepard) r.shepard=Object.assign(defaultShepard(),r.shepard);
+    if(!r.explicitLabelMulExpr&&r.explicitLabelMul&&r.explicitLabelMul>0) r.explicitLabelMulExpr=fmtNum(r.explicitLabelMul);
     r._seqF0Override=null;
   });
   const byId=new Map(rowObjs.map(r=>[r.id,r]));
@@ -5682,7 +5692,7 @@ function exportWS(){
       views:t.views.map(v=>({xMin:v.xMin,xMax:v.xMax,ruler:v.ruler!==false,rows:v.rows.map(r=>r.id)}))})),
     activeTab:tabs.indexOf(activeTab),
     rows:allRows().map(r=>({id:r.id,label:r.label,expr:r.expr,type:r.type,groups:r.groups,ratiosTxt:r.ratiosTxt,
-      repeatOct:r.repeatOct,explicitLabelMul:r.explicitLabelMul,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
+      repeatOct:r.repeatOct,explicitLabelMul:r.explicitLabelMul,explicitLabelMulExpr:r.explicitLabelMulExpr,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
       usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,shepard:r.shepard,
       adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
