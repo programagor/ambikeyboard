@@ -435,6 +435,76 @@ function yScaleOf(){ return Math.pow(1000, 1 - 2*settings.vBias); }
 const gcd=(a,b)=>b?gcd(b,a%b):a;
 const clamp01=x=>Math.max(0,Math.min(1,x));
 function gcdBig(a,b){ return b?gcdBig(b,a%b):a; }
+function absBig(v){ return v<0n?-v:v; }
+function powBig(base,exp){
+  let e=exp, b=base, out=1n;
+  while(e>0n){
+    if(e&1n) out*=b;
+    b*=b; e>>=1n;
+  }
+  return out;
+}
+function ratNorm(n,d){
+  if(d===0n) return null;
+  let nn=n, dd=d;
+  if(dd<0n){ nn=-nn; dd=-dd; }
+  const g=gcdBig(absBig(nn),dd);
+  return {n:nn/g,d:dd/g};
+}
+function ratMul(a,b){ return ratNorm(a.n*b.n,a.d*b.d); }
+function ratDiv(a,b){ if(b.n===0n) return null; return ratNorm(a.n*b.d,a.d*b.n); }
+function ratPow(a,e){
+  if(e===0n) return {n:1n,d:1n};
+  if(e>0n) return ratNorm(powBig(a.n,e),powBig(a.d,e));
+  const k=-e;
+  return ratNorm(powBig(a.d,k),powBig(a.n,k));
+}
+function ratFromAst(ast){
+  switch(ast.op){
+    case 'num':
+      if(!Number.isFinite(ast.v)||!Number.isInteger(ast.v)||Math.abs(ast.v)>Number.MAX_SAFE_INTEGER) return null;
+      return ratNorm(BigInt(ast.v),1n);
+    case 'neg': {
+      const r=ratFromAst(ast.r); if(!r) return null;
+      return {n:-r.n,d:r.d};
+    }
+    case '*': {
+      const a=ratFromAst(ast.l), b=ratFromAst(ast.r);
+      return (a&&b)?ratMul(a,b):null;
+    }
+    case '/': {
+      const a=ratFromAst(ast.l), b=ratFromAst(ast.r);
+      return (a&&b)?ratDiv(a,b):null;
+    }
+    case '^': {
+      const a=ratFromAst(ast.l), b=ratFromAst(ast.r);
+      if(!a||!b||b.d!==1n) return null;
+      return ratPow(a,b.n);
+    }
+    default: return null;
+  }
+}
+function ratFromExpr(expr){
+  try{
+    const ast=parseExpr(String(expr).trim());
+    return ratFromAst(ast);
+  }catch(e){ return null; }
+}
+function fmtRatioBig(n,d){
+  const rn=ratNorm(n,d); if(!rn) return null;
+  const an=absBig(rn.n), ad=rn.d;
+  if(an<=BigInt(Number.MAX_SAFE_INTEGER)&&ad<=BigInt(Number.MAX_SAFE_INTEGER)){
+    const s=fmtRatio(Number(an),Number(ad));
+    return rn.n<0n?('-'+s):s;
+  }
+  const s=(ad===1n)?an.toString():(an.toString()+'/'+ad.toString());
+  return rn.n<0n?('-'+s):s;
+}
+function exactOrSimplifiedRatioExpr(expr){
+  const r=ratFromExpr(expr);
+  if(r) return fmtRatioBig(r.n,r.d);
+  try{ return simplifyText(expr); }catch(e){ return String(expr).trim(); }
+}
 function fmtBigRatioPart(v){
   if(v<=BigInt(Number.MAX_SAFE_INTEGER)){
     const asNum=Number(v);
@@ -448,27 +518,25 @@ function spawnLabel(base,padLabel){
   const parts=(String(base||'').trim()+' '+String(suffix||'').trim()).trim().split(/\s+/);
   const factors=[];
   for(let i=parts.length-1;i>=0;i--){
-    const m=parts[i].match(/^([×÷])?(\d+)(?:\/(\d+))?$/);
-    if(!m||((m[1]==null)&&m[3]==null)) break;
-    const den=BigInt(m[3]||'1');
-    if(den===0n) break;
-    const num=BigInt(m[2]);
-    if(num===0n) break;
+    const m=parts[i].match(/^([×÷])?(.*)$/);
+    if(!m||!m[2]) break;
+    const rr=ratFromExpr(m[2]);
+    if(!rr||((m[1]==null)&&rr.d===1n)) break;
     factors.unshift(m[1]==='÷'
-      ? {n:den,d:num,op:m[1]}
-      : {n:num,d:den,op:m[1]||''});
+      ? {n:rr.d,d:rr.n,op:m[1]}
+      : {n:rr.n,d:rr.d,op:m[1]||''});
   }
   if(!factors.length) return parts.join(' ');
   let n=1n, d=1n;
   for(const f of factors){ n*=f.n; d*=f.d; }
   if(!n||!d) return parts.join(' ');
-  const g=gcdBig(n,d); n/=g; d/=g;
+  const nd=ratNorm(n,d); n=nd.n; d=nd.d;
   const allMul=factors.every(f=>f.op==='×');
   const allDiv=factors.every(f=>f.op==='÷');
   let prefix='';
   if(allMul) prefix='×';
   else if(allDiv){ prefix='÷'; [n,d]=[d,n]; }
-  parts.splice(parts.length-factors.length,factors.length,prefix+(d===1n?fmtBigRatioPart(n):fmtBigRatioPart(n)+'/'+fmtBigRatioPart(d)));
+  parts.splice(parts.length-factors.length,factors.length,prefix+fmtRatioBig(n,d));
   return parts.join(' ');
 }
 function applyHdrW(){ document.getElementById('headers').style.width=(settings.hdrW||196)+'px'; }
@@ -1122,13 +1190,14 @@ function parseRatios(txt){
 function normalizeRatioExprForLabels(expr){
   const src=String(expr||'').trim();
   if(!src) return src;
-  const v=tryEvalRatio(src);
+  const ex=exactOrSimplifiedRatioExpr(src);
+  const v=tryEvalRatio(ex);
   if(v==null) return src;
   if(/^[0-9]+(?:\.[0-9]+)?$/.test(src)){
     const af=approxFraction(v,1<<20,1e-6);
     if(af) return fmtRatio(af.n,af.d);
   }
-  try{ return simplifyText(src); }catch(e){ return src; }
+  return ex;
 }
 function inferExplicitLabelMulExprFromRow(row){
   if(!row||row.type!=='explicit') return null;
@@ -1174,15 +1243,14 @@ function relabelExplicitForSpawn(row,ratioExpr){
     || (row.explicitLabelMulExpr&&String(row.explicitLabelMulExpr).trim())
     || ((row.explicitLabelMul&&row.explicitLabelMul>0)?fmtNum(row.explicitLabelMul):'1');
   const baseExpr=normalizeRatioExprForLabels(baseExprRaw);
-  let nextExpr;
-  try{ nextExpr=simplifyText('('+baseExpr+')*('+normRatio+')'); }
-  catch(e){ return; }
+  const nextExpr=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+normRatio+')');
+  if(tryEvalRatio(nextExpr)==null) return;
   let touched=false;
   for(const e of parsed){
     try{
-      const prevAuto=simplifyText('('+baseExpr+')*('+e.s+')');
+      const prevAuto=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+e.s+')');
       if(e.label&&e.label!==prevAuto) continue;
-      e.label=simplifyText('('+nextExpr+')*('+e.s+')');
+      e.label=exactOrSimplifiedRatioExpr('('+nextExpr+')*('+e.s+')');
       touched=true;
     }catch(err){}
   }
