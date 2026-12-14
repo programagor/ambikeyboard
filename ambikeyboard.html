@@ -1017,6 +1017,22 @@ function simplifyAbsolute(txt){
   const ast=chainAST(parseExpr(txt),[]), col=collect(ast);
   return col? printSoft(col) : printAst(ast,0);
 }
+function simplifyDimensionalExpr(txt){
+  const src=String(txt||'').trim();
+  if(!src) return src;
+  const ast=parseExpr(src);
+  if(astHas(ast,n=>n.op==='note')) return src;
+  if(astHas(ast,n=>n.op==='ref')) return simplifyText(src);
+  const v=evalAST(ast,()=>{ throw new Error('invalid reference'); });
+  if(!(v>0)||!isFinite(v)) return src;
+  return fmtNum(v)+' Hz';
+}
+function simplifySpacingExpr(txt){
+  const src=String(txt||'').trim();
+  if(!src) return src;
+  parseShepardSpacing(src);
+  return simplifyText(src);
+}
 const CD=()=>Math.max(0,Math.min(3,settings.centDigits==null?1:settings.centDigits));
 const exprDisp=t=>t.replace(CENT_RE,'$1¢');
 const escHtml=s=>String(s).replace(/[&<>"']/g,c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -5054,11 +5070,11 @@ function openRowModal(r){
       </div>
       <div class="mhelp" id="mRPh" style="display:${r.wave==='custom'?'block':'none'}">${PART_HELP}</div>
       <div id="mShepardRow" style="display:${r.wave==='shepard'?'block':'none'}">
-        <div class="frow"><label>Spacing</label><input type="text" id="mShSpacing" value="${(r.shepard&&r.shepard.spacing)||synth.shepard.spacing}" spellcheck="false"></div>
+        <div class="frow"><label>Spacing</label><input type="text" id="mShSpacing" value="${(r.shepard&&r.shepard.spacing)||synth.shepard.spacing}" spellcheck="false"><button id="mShSpacingS" style="flex:none">simplify</button></div>
         <div class="mhelp" id="mShSpacingEval"></div>
-        <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mShHigh" value="${(r.shepard&&r.shepard.high)||synth.shepard.high}" spellcheck="false"></div>
+        <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mShHigh" value="${(r.shepard&&r.shepard.high)||synth.shepard.high}" spellcheck="false"><button id="mShHighS" style="flex:none">simplify</button></div>
         <div class="mhelp" id="mShHighEval"></div>
-        <div class="frow"><label>High-pass cutoff</label><input type="text" id="mShLow" value="${(r.shepard&&r.shepard.low)||synth.shepard.low}" spellcheck="false"></div>
+        <div class="frow"><label>High-pass cutoff</label><input type="text" id="mShLow" value="${(r.shepard&&r.shepard.low)||synth.shepard.low}" spellcheck="false"><button id="mShLowS" style="flex:none">simplify</button></div>
         <div class="mhelp" id="mShLowEval"></div>
         <div class="frow"><label>Partial limit</label><input type="number" id="mShLimit" min="16" max="128" value="${(r.shepard&&r.shepard.limit)||synth.shepard.limit}"></div>
         <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz + 7¢, C4*3/2, row/group refs)</div>
@@ -5277,6 +5293,21 @@ function openRowModal(r){
     $('mShepardRow').style.display=e.target.value==='shepard'?'block':'none'; applyPreview(); };
   $('mSimplify').onclick=e=>{ e.preventDefault();
     try{ $('mExpr').value=simplifyHardText($('mExpr').value); }
+    catch(err){ $('mErr').textContent=err.message; }
+    applyPreview();
+  };
+  $('mShSpacingS').onclick=e=>{ e.preventDefault();
+    try{ $('mShSpacing').value=simplifySpacingExpr($('mShSpacing').value); }
+    catch(err){ $('mErr').textContent=err.message; }
+    applyPreview();
+  };
+  $('mShHighS').onclick=e=>{ e.preventDefault();
+    try{ $('mShHigh').value=simplifyDimensionalExpr($('mShHigh').value); }
+    catch(err){ $('mErr').textContent=err.message; }
+    applyPreview();
+  };
+  $('mShLowS').onclick=e=>{ e.preventDefault();
+    try{ $('mShLow').value=simplifyDimensionalExpr($('mShLow').value); }
     catch(err){ $('mErr').textContent=err.message; }
     applyPreview();
   };
@@ -5651,7 +5682,7 @@ function openGlobalModal(){
   openModal(`<div class="modalShell"><h2>Global settings</h2>
   <div class="modalScroll">
   <section class="msec"><h3 class="msecT">Tuning &amp; default sound</h3>
-    <div class="frow"><label>A4 (tuning ref)</label><input type="text" id="mA4" value="${(settings.A4Expr||fmtNum(settings.A4)+' Hz').replace(/"/g,'&quot;')}" spellcheck="false"></div>
+    <div class="frow"><label>A4 (tuning ref)</label><input type="text" id="mA4" value="${(settings.A4Expr||fmtNum(settings.A4)+' Hz').replace(/"/g,'&quot;')}" spellcheck="false"><button id="mA4S" style="flex:none">simplify</button></div>
     <div class="mhelp" id="mA4Eval">A4 = ${fmtEvalFreq(settings.A4)}</div>
     <div class="frow"><label>Default wave</label><select id="mGWave">
       ${WAVE_OPTS.map(([vv,n])=>`<option value="${vv}"${synth.wave===vv?' selected':''}>${n}</option>`).join('')}</select></div>
@@ -5660,11 +5691,11 @@ function openGlobalModal(){
     </div>
     <div class="mhelp" id="mGPh" style="display:${synth.wave==='custom'?'block':'none'}">${PART_HELP}</div>
     <div id="mShepardBox" style="display:${synth.wave==='shepard'?'block':'none'}">
-      <div class="frow"><label>Spacing</label><input type="text" id="mGShSpacing" value="${synth.shepard.spacing}" spellcheck="false"></div>
+      <div class="frow"><label>Spacing</label><input type="text" id="mGShSpacing" value="${synth.shepard.spacing}" spellcheck="false"><button id="mGShSpacingS" style="flex:none">simplify</button></div>
       <div class="mhelp" id="mGShSpacingEval"></div>
-      <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mGShHigh" value="${synth.shepard.high}" spellcheck="false"></div>
+      <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mGShHigh" value="${synth.shepard.high}" spellcheck="false"><button id="mGShHighS" style="flex:none">simplify</button></div>
       <div class="mhelp" id="mGShHighEval"></div>
-      <div class="frow"><label>High-pass cutoff</label><input type="text" id="mGShLow" value="${synth.shepard.low}" spellcheck="false"></div>
+      <div class="frow"><label>High-pass cutoff</label><input type="text" id="mGShLow" value="${synth.shepard.low}" spellcheck="false"><button id="mGShLowS" style="flex:none">simplify</button></div>
       <div class="mhelp" id="mGShLowEval"></div>
       <div class="frow"><label>Partial limit</label><input type="number" id="mGShLimit" min="16" max="128" value="${synth.shepard.limit}"></div>
       <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz + 7¢, C4*3/2, row/group refs)</div>
@@ -5765,6 +5796,26 @@ function openGlobalModal(){
     const el=$(id); if(!el) return;
     el.textContent=msg;
     el.style.color=bad?'var(--danger)':'#6f7f9c';
+  };
+  $('mA4S').onclick=e=>{ e.preventDefault();
+    try{ $('mA4').value=simplifyDimensionalExpr($('mA4').value); }
+    catch(err){ hint('A4 tuning: '+err.message); }
+    updateGlobalEvalHints();
+  };
+  $('mGShSpacingS').onclick=e=>{ e.preventDefault();
+    try{ $('mGShSpacing').value=simplifySpacingExpr($('mGShSpacing').value); synth.shepard.spacing=$('mGShSpacing').value.trim(); }
+    catch(err){ hint('Shepard spacing: '+err.message); }
+    updateGlobalEvalHints();
+  };
+  $('mGShHighS').onclick=e=>{ e.preventDefault();
+    try{ $('mGShHigh').value=simplifyDimensionalExpr($('mGShHigh').value); synth.shepard.high=$('mGShHigh').value.trim(); }
+    catch(err){ hint('Shepard cutoff: '+err.message); }
+    updateGlobalEvalHints();
+  };
+  $('mGShLowS').onclick=e=>{ e.preventDefault();
+    try{ $('mGShLow').value=simplifyDimensionalExpr($('mGShLow').value); synth.shepard.low=$('mGShLow').value.trim(); }
+    catch(err){ hint('Shepard cutoff: '+err.message); }
+    updateGlobalEvalHints();
   };
   const updateGlobalEvalHints=()=>{
     try{
