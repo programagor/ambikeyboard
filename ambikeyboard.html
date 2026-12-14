@@ -1117,6 +1117,25 @@ function parseRatios(txt){
   out.forEach((e,idx)=>e.idx=idx);
   return out.slice(0,64);
 }
+function ratioLineFromParsed(e){
+  if(e.y!=null) return `${e.s}, ${e.color||''}, ${e.label||''}, ${e.y}`;
+  if(e.label&&e.color) return `${e.s}, ${e.color}, ${e.label}`;
+  if(e.label) return `${e.s}, , ${e.label}`;
+  if(e.color) return `${e.s}, ${e.color}`;
+  return e.s;
+}
+function relabelExplicitForSpawn(row,ratio){
+  if(row.type!=='explicit'||!isFinite(ratio)||ratio<=0) return;
+  let parsed;
+  try{ parsed=parseRatios(row.ratiosTxt); }catch(e){ return; }
+  for(const e of parsed){
+    if(e.label) continue;
+    try{
+      e.label=simplifyText('('+fmtNum(ratio)+')*('+e.s+')');
+    }catch(err){}
+  }
+  row.ratiosTxt=parsed.map(ratioLineFromParsed).join('\n');
+}
 
 /* ================= geometry / voronoi (per view, active tab) ================= */
 let padByKey=new Map();
@@ -3551,6 +3570,8 @@ function doSpawn(pt,absolute){
     nr=rowFromTemplate(expr);
     nr.label=spawnLabel(src.label||src.id,pt.label);
   }
+  const labelRatio=(src&&src.type==='explicit')?(tryEvalRatio(pt.label)||ratio):ratio;
+  relabelExplicitForSpawn(nr,labelRatio);
   const afterRow=findRow(spawnArm.afterId)||src;
   const vv=viewOfRow(afterRow);
   const idx=vv.rows.indexOf(afterRow);
