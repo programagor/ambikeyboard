@@ -343,7 +343,7 @@ const settings = { A4: 440, A4Expr:'440 Hz', grid: true, padLabels: true, vBias:
   chordArcsOn: true, oscOn: false, oscTrigger: 'first', oscTimeMode: 'frequency', oscMs: 20, oscPeriods: 8,
   oscHysteresis: 0.02, oscPhosphorDecay: 0.6, oscAutoAmp: true };
 function defaultParts(){ return [1,2,3,4,5,6,7,8].map(n=>({r:n,g:+(1/n).toFixed(3),d:0})); }
-function defaultShepard(){ return {spacing:'1200c',low:'20 Hz',high:'20000 Hz',limit:64}; }
+function defaultShepard(){ return {spacing:'1200c',low:'20 Hz',high:'20 kHz',limit:64,falloff:6}; }
 const synth = { wave:'triangle', a:0.01, d:0.12, s:0.7, r:0.3, vol:0.6, partials:defaultParts(), shepard:defaultShepard() };
 const midi = { access:null, out:null, enabled:false, outId:'', bendRange:48, mono:false, monoCh:1,
   rr:1, chanAssign:new Map(), monoKey:null, monoNote:-1 };
@@ -778,15 +778,20 @@ function tokenize(s){
     const c=s[i];
     if(/\s/.test(c)){i++;continue;}
     if('+-*/^()'.includes(c)){toks.push({t:c});i++;continue;}
-    let m=s.slice(i).match(/^(\d+\.?\d*|\.\d+)((?:Hz|hz|HZ)(?![A-Za-z0-9_#])|[c¢](?![A-Za-z0-9_#]))?/);
+    let m=s.slice(i).match(/^(\d+\.?\d*|\.\d+)((?:(?:kHz|khz|KHz|KHZ)|(?:Hz|hz|HZ))(?![A-Za-z0-9_#])|[c¢](?![A-Za-z0-9_#]))?/);
     if(m){
-      if(m[2]) toks.push({t:/^(?:Hz|hz|HZ)$/.test(m[2])?'hz':'cent',v:parseFloat(m[1])});
+      if(m[2]){
+        const unit=m[2];
+        if(/^(?:kHz|khz|KHz|KHZ)$/.test(unit)) toks.push({t:'hz',v:parseFloat(m[1])*1000});
+        else if(/^(?:Hz|hz|HZ)$/.test(unit)) toks.push({t:'hz',v:parseFloat(m[1])});
+        else toks.push({t:'cent',v:parseFloat(m[1])});
+      }
       else {
         toks.push({t:'n',v:parseFloat(m[1])});
         const after=i+m[0].length;
-        const hz=s.slice(after).match(/^\s+(?:Hz|hz|HZ)(?![A-Za-z0-9_#])/);
+        const hz=s.slice(after).match(/^\s+(?:(?:kHz|khz|KHz|KHZ)|(?:Hz|hz|HZ))(?![A-Za-z0-9_#])/);
         if(hz){
-          toks[toks.length-1]={t:'hz',v:parseFloat(m[1])};
+          toks[toks.length-1]={t:'hz',v:/^k/i.test(hz[0].trim())?parseFloat(m[1])*1000:parseFloat(m[1])};
           i=after+hz[0].length;
           continue;
         }
@@ -1442,8 +1447,9 @@ function shepardConfigOf(row){
   return {
     spacing:String(override.spacing??base.spacing??'1200c'),
     low:String(override.low??base.low??'20 Hz'),
-    high:String(override.high??base.high??'20000 Hz'),
-    limit:Math.max(16,Math.min(128,Math.round(+override.limit||+base.limit||64)))
+    high:String(override.high??base.high??'20 kHz'),
+    limit:Math.max(16,Math.min(128,Math.round(+override.limit||+base.limit||64))),
+    falloff:[3,6,12,24].includes(+override.falloff)?+override.falloff:([3,6,12,24].includes(+base.falloff)?+base.falloff:6)
   };
 }
 function evalExprWithRefs(ast){
@@ -1543,21 +1549,17 @@ function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
     const high=evalShepardFrequency(sc.high,row,20000);
     const lo=Math.max(1,Math.min(low,high));
     const hi=Math.max(lo,Math.max(low,high));
-    const step=Math.log2(q);
-    const transition=Math.max(.08,Math.abs(step)*1.5);
+    const dbPerOct=Math.max(0,sc.falloff||6);
     const center=Math.floor(sc.limit/2);
     const normParts=[];
     for(let i=-center;i<=sc.limit-center;i++){
       const pf=f*Math.pow(q,i);
       if(!(pf>20&&pf<actx.sampleRate/2)) continue;
-      const lf=Math.log2(pf);
-      const hpU=(lf-Math.log2(lo))/transition+.5;
-      const hpUClamp=Math.max(0,Math.min(1,hpU));
-      const hp=.5-.5*Math.cos(Math.PI*hpUClamp);
-      const lpU=(Math.log2(hi)-lf)/transition+.5;
-      const lpUClamp=Math.max(0,Math.min(1,lpU));
-      const lp=.5-.5*Math.cos(Math.PI*lpUClamp);
-      const gain=hp*lp;
+      const lowOctaves=Math.log2(lo/pf);
+      const lowGain=pf<lo?Math.pow(10,(-dbPerOct*Math.max(0,lowOctaves))/20):1;
+      const highOctaves=Math.log2(pf/hi);
+      const highGain=pf>hi?Math.pow(10,(-dbPerOct*Math.max(0,highOctaves))/20):1;
+      const gain=lowGain*highGain;
       if(gain>.002) normParts.push({pf,gain});
     }
     const gainNorm=normParts.length?1/Math.max(.001,normParts.reduce((s,p)=>s+p.gain,0)):1;
@@ -5078,6 +5080,9 @@ function openWhatsNewModal(){
 
 function adsrOverridesOn(r){ return !!(r.wave||r.shepard||r.adsr.a!=null||r.adsr.d!=null||r.adsr.s!=null||r.adsr.r!=null); }
 const WAVE_OPTS=[['sine','Sine'],['triangle','Triangle'],['sawtooth','Sawtooth'],['square','Square'],['shepard','Shepard tone'],['custom','Custom partials']];
+function shepardFalloffHTML(prefix,value){
+  return [3,6,12,24].map(v=>`<label style="display:inline-flex;align-items:center;gap:3px"><input type="radio" name="${prefix}Falloff" value="${v}"${(+value===v?' checked':'')}> ${v} dB/oct</label>`).join('');
+}
 
 function partialsHTML(prefix,parts){
   return `<div style="flex:1;display:flex;gap:4px;align-items:flex-start;flex-wrap:wrap">`+
@@ -5223,12 +5228,13 @@ function openRowModal(r){
       <div id="mShepardRow" style="display:${r.wave==='shepard'?'block':'none'}">
         <div class="frow"><label>Spacing</label><input type="text" id="mShSpacing" value="${(r.shepard&&r.shepard.spacing)||synth.shepard.spacing}" spellcheck="false"><button id="mShSpacingS" style="flex:none">simplify</button></div>
         <div class="mhelp" id="mShSpacingEval"></div>
-        <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mShHigh" value="${(r.shepard&&r.shepard.high)||synth.shepard.high}" spellcheck="false"><button id="mShHighS" style="flex:none">simplify</button></div>
-        <div class="mhelp" id="mShHighEval"></div>
-        <div class="frow"><label>High-pass cutoff</label><input type="text" id="mShLow" value="${(r.shepard&&r.shepard.low)||synth.shepard.low}" spellcheck="false"><button id="mShLowS" style="flex:none">simplify</button></div>
+        <div class="frow"><label>Low cutoff</label><input type="text" id="mShLow" value="${(r.shepard&&r.shepard.low)||synth.shepard.low}" spellcheck="false"><button id="mShLowS" style="flex:none">simplify</button></div>
         <div class="mhelp" id="mShLowEval"></div>
+        <div class="frow"><label>High cutoff</label><input type="text" id="mShHigh" value="${(r.shepard&&r.shepard.high)||synth.shepard.high}" spellcheck="false"><button id="mShHighS" style="flex:none">simplify</button></div>
+        <div class="mhelp" id="mShHighEval"></div>
+        <div class="frow"><label>Falloff</label><div style="display:flex;gap:8px;flex-wrap:wrap">${shepardFalloffHTML('mSh',r.shepard?.falloff??synth.shepard.falloff??6)}</div></div>
         <div class="frow"><label>Partial limit</label><input type="number" id="mShLimit" min="16" max="128" value="${(r.shepard&&r.shepard.limit)||synth.shepard.limit}"></div>
-        <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz + 7¢, C4*3/2, row/group refs)</div>
+        <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz, 20 kHz, C4*3/2, row/group refs) · falloff = dB lost per octave beyond a cutoff</div>
       </div>
       <div class="frow"><label>ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
         <div class="adsr-group"><input type="range" id="mSA" min="1" max="500" value="${a0}"><output id="mSAv">${a0}</output><label>A ms</label></div>
@@ -5327,7 +5333,8 @@ function openRowModal(r){
         r.partials=(r.wave==='custom')?rp.map(p=>({...p})):null;
         r.shepard=(r.wave==='shepard')?{
           spacing:$('mShSpacing').value.trim(), low:$('mShLow').value.trim(),
-          high:$('mShHigh').value.trim(), limit:Math.max(16,Math.min(128,parseInt($('mShLimit').value)||64))
+          high:$('mShHigh').value.trim(), limit:Math.max(16,Math.min(128,parseInt($('mShLimit').value)||64)),
+          falloff:+(modalBody.querySelector('input[name="mShFalloff"]:checked')?.value||synth.shepard.falloff||6)
         }:null;
         if(r.wave==='shepard'){
           parseShepardSpacing(r.shepard.spacing);
@@ -5442,6 +5449,9 @@ function openRowModal(r){
   $('mWave').onchange=e=>{ $('mRProw').style.display=e.target.value==='custom'?'flex':'none';
     $('mRPh').style.display=e.target.value==='custom'?'block':'none';
     $('mShepardRow').style.display=e.target.value==='shepard'?'block':'none'; applyPreview(); };
+  modalBody.querySelectorAll('input[name="mShFalloff"]').forEach(radio=>{
+    radio.onchange=applyPreview;
+  });
   $('mSimplify').onclick=e=>{ e.preventDefault();
     try{ $('mExpr').value=simplifyHardText($('mExpr').value); }
     catch(err){ $('mErr').textContent=err.message; }
@@ -5546,7 +5556,8 @@ function openRowModal(r){
         r.partials=(r.wave==='custom')?readPartialsUI('mRP'):null;
         r.shepard=(r.wave==='shepard')?{
           spacing:$('mShSpacing').value.trim(), low:$('mShLow').value.trim(),
-          high:$('mShHigh').value.trim(), limit:Math.max(16,Math.min(128,parseInt($('mShLimit').value)||64))
+          high:$('mShHigh').value.trim(), limit:Math.max(16,Math.min(128,parseInt($('mShLimit').value)||64)),
+          falloff:+(modalBody.querySelector('input[name="mShFalloff"]:checked')?.value||synth.shepard.falloff||6)
         }:null;
         r.adsr={a:+$('mSA').value/1000, d:+$('mSD').value/1000, s:+$('mSS').value/100, r:+$('mSR').value/1000};
       } else { r.wave=''; r.partials=null; r.shepard=null; r.adsr={a:null,d:null,s:null,r:null}; }
@@ -5848,12 +5859,13 @@ function openGlobalModal(){
     <div id="mShepardBox" style="display:${synth.wave==='shepard'?'block':'none'}">
       <div class="frow"><label>Spacing</label><input type="text" id="mGShSpacing" value="${synth.shepard.spacing}" spellcheck="false"><button id="mGShSpacingS" style="flex:none">simplify</button></div>
       <div class="mhelp" id="mGShSpacingEval"></div>
-      <div class="frow"><label>Low-pass cutoff</label><input type="text" id="mGShHigh" value="${synth.shepard.high}" spellcheck="false"><button id="mGShHighS" style="flex:none">simplify</button></div>
-      <div class="mhelp" id="mGShHighEval"></div>
-      <div class="frow"><label>High-pass cutoff</label><input type="text" id="mGShLow" value="${synth.shepard.low}" spellcheck="false"><button id="mGShLowS" style="flex:none">simplify</button></div>
+      <div class="frow"><label>Low cutoff</label><input type="text" id="mGShLow" value="${synth.shepard.low}" spellcheck="false"><button id="mGShLowS" style="flex:none">simplify</button></div>
       <div class="mhelp" id="mGShLowEval"></div>
+      <div class="frow"><label>High cutoff</label><input type="text" id="mGShHigh" value="${synth.shepard.high}" spellcheck="false"><button id="mGShHighS" style="flex:none">simplify</button></div>
+      <div class="mhelp" id="mGShHighEval"></div>
+      <div class="frow"><label>Falloff</label><div style="display:flex;gap:8px;flex-wrap:wrap">${shepardFalloffHTML('mGSh',synth.shepard.falloff||6)}</div></div>
       <div class="frow"><label>Partial limit</label><input type="number" id="mGShLimit" min="16" max="128" value="${synth.shepard.limit}"></div>
-      <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz + 7¢, C4*3/2, row/group refs)</div>
+      <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz, 20 kHz, C4*3/2, row/group refs) · falloff = dB lost per octave beyond a cutoff</div>
     </div>
     <div class="frow"><label>Default ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
       <div class="adsr-group"><input type="range" id="mGA" min="1" max="500" value="${sv.a}"><output id="mGAv">${sv.a}</output><label>A ms</label></div>
@@ -6013,6 +6025,9 @@ function openGlobalModal(){
       if(k==='Limit') synth.shepard.limit=Math.max(16,Math.min(128,parseInt($(id).value)||64));
       updateGlobalEvalHints();
     };
+  });
+  modalBody.querySelectorAll('input[name="mGShFalloff"]').forEach(radio=>{
+    radio.onchange=()=>{ synth.shepard=synth.shepard||defaultShepard(); synth.shepard.falloff=+radio.value; };
   });
   $('mA4').oninput=updateGlobalEvalHints;
   wirePartials('mGP',()=>synth.partials,ps=>{synth.partials=ps;});
