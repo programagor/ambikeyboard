@@ -405,7 +405,7 @@ function viewOfRow(row){ for(const t of tabs){ const v=t.views.find(v=>v.rows.in
 function nextRowId(){ let id; do{ id='row'+(uid++); }while(findRow(id)); return id; }
 function mkRow(o){ return Object.assign({
   id: nextRowId(), label:'', expr:'C4', type:'harmonic', groups:'',
-  ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
+  ratiosTxt:'1\n9/8\n5/4\n4/3\n3/2\n5/3\n15/8', repeatOct:1, repeatExpr:'1 oct', etDiv:12, amax:32, subs:true, yCurve:1, hdiv:1,
   colMix:0, color:'#5aa9e6', usePat:false, patLen:12, pat:'101011010101', patOp:0.85,
   explicitLabelMul:null, explicitLabelMulExpr:null,
   mute:false, wave:'', partials:null, shepard:null, adsr:{a:null,d:null,s:null,r:null},
@@ -414,7 +414,7 @@ function mkRow(o){ return Object.assign({
 function rowTemplateFrom(row){
   const adsr=row.adsr||{};
   return {
-    type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct,
+    type:row.type, groups:row.groups, ratiosTxt:row.ratiosTxt, repeatOct:row.repeatOct, repeatExpr:row.repeatExpr,
     explicitLabelMul:row.explicitLabelMul, explicitLabelMulExpr:row.explicitLabelMulExpr,
     etDiv:row.etDiv, amax:row.amax, subs:row.subs, yCurve:row.yCurve, hdiv:row.hdiv,
     colMix:row.colMix, color:row.color, usePat:row.usePat, patLen:row.patLen, pat:row.pat, patOp:row.patOp,
@@ -513,7 +513,7 @@ function fmtBigRatioPart(v){
   }
   return v.toString();
 }
-function spawnLabel(base,padLabel){
+function spawnLabel(base,padLabel,repeatExpr=null){
   const suffix=padLabel==='1'?'×1':padLabel;
   const parts=(String(base||'').trim()+' '+String(suffix||'').trim()).trim().split(/\s+/);
   const factors=[];
@@ -536,7 +536,14 @@ function spawnLabel(base,padLabel){
   let prefix='';
   if(allMul) prefix='×';
   else if(allDiv){ prefix='÷'; [n,d]=[d,n]; }
-  parts.splice(parts.length-factors.length,factors.length,prefix+fmtRatioBig(n,d));
+  let merged=fmtRatioBig(n,d);
+  if(repeatExpr){
+    try{ merged=normalizeRatioByRepeat(merged,repeatExpr,'label'); }
+    catch(e){}
+    parts.splice(parts.length-factors.length,factors.length,merged);
+  }else{
+    parts.splice(parts.length-factors.length,factors.length,prefix+merged);
+  }
   return parts.join(' ');
 }
 function applyHdrW(){ document.getElementById('headers').style.width=(settings.hdrW||196)+'px'; }
@@ -665,7 +672,7 @@ for(const c of CHORD_LIBRARY){
   const grp=c.family==='12-TET'?CHORD_GROUPS[0][1]:CHORD_GROUPS[1][1];
   grp[c.title]=chordLines(c);
   const mx=Math.max(...c.ratios.map(r=>tryEvalRatio(r)||0));
-  if(mx>=2) PRESET_REPEAT[c.title]=2;
+  if(mx>=2) PRESET_REPEAT[c.title]='2 oct';
 }
 for(const g of CHORD_GROUPS) PRESET_GROUPS.push(g);
 const PRESETS={};
@@ -741,6 +748,7 @@ const NOTE_RE=/^[A-Ga-g](#|b)?-?\d+$/;
 const CENT=Math.log(2)/1200;
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const CENT_RE=/(\d)c(?![A-Za-z0-9_#])/g;
+const HAS_CENT_RE=/(?:\d)c(?![A-Za-z0-9_#])|¢/;
 const POW_REWRITE_LIMIT=100000;
 let POW_REWRITES=null;
 function ensurePowRewrites(){
@@ -778,21 +786,25 @@ function tokenize(s){
     const c=s[i];
     if(/\s/.test(c)){i++;continue;}
     if('+-*/^()'.includes(c)){toks.push({t:c});i++;continue;}
-    let m=s.slice(i).match(/^(\d+\.?\d*|\.\d+)((?:(?:kHz|khz|KHz|KHZ)|(?:Hz|hz|HZ))(?![A-Za-z0-9_#])|[c¢](?![A-Za-z0-9_#]))?/);
+    let m=s.slice(i).match(/^(\d+\.?\d*|\.\d+)((?:(?:kHz|khz|KHz|KHZ)|(?:Hz|hz|HZ)|(?:octaves|octave|oct|OCT))(?![A-Za-z0-9_#])|[c¢](?![A-Za-z0-9_#]))?/);
     if(m){
       if(m[2]){
         const unit=m[2];
         if(/^(?:kHz|khz|KHz|KHZ)$/.test(unit)) toks.push({t:'hz',v:parseFloat(m[1])*1000});
         else if(/^(?:Hz|hz|HZ)$/.test(unit)) toks.push({t:'hz',v:parseFloat(m[1])});
+        else if(/^(?:octaves|octave|oct|OCT)$/.test(unit)) toks.push({t:'cent',v:parseFloat(m[1])*1200});
         else toks.push({t:'cent',v:parseFloat(m[1])});
       }
       else {
         toks.push({t:'n',v:parseFloat(m[1])});
         const after=i+m[0].length;
-        const hz=s.slice(after).match(/^\s+(?:(?:kHz|khz|KHz|KHZ)|(?:Hz|hz|HZ))(?![A-Za-z0-9_#])/);
-        if(hz){
-          toks[toks.length-1]={t:'hz',v:/^k/i.test(hz[0].trim())?parseFloat(m[1])*1000:parseFloat(m[1])};
-          i=after+hz[0].length;
+        const unitSp=s.slice(after).match(/^\s+(?:(?:kHz|khz|KHz|KHZ)|(?:Hz|hz|HZ)|(?:octaves|octave|oct|OCT))(?![A-Za-z0-9_#])/);
+        if(unitSp){
+          const unit=unitSp[0].trim();
+          if(/^(?:kHz|khz|KHz|KHZ)$/.test(unit)) toks[toks.length-1]={t:'hz',v:parseFloat(m[1])*1000};
+          else if(/^(?:Hz|hz|HZ)$/.test(unit)) toks[toks.length-1]={t:'hz',v:parseFloat(m[1])};
+          else toks[toks.length-1]={t:'cent',v:parseFloat(m[1])*1200};
+          i=after+unitSp[0].length;
           continue;
         }
       }
@@ -1230,6 +1242,59 @@ function spawnRatioExprFromPad(pt,fallbackRatio){
     return fb;
   }
 }
+function repeatExprOf(row){
+  if(!row||!(row.repeatOct>0)) return null;
+  return String(row.repeatExpr||('2^('+fmtNum(row.repeatOct)+')')).trim();
+}
+function repeatOctavesFromExpr(repeatExpr){
+  try{
+    const p=parseRepeatExpr(repeatExpr);
+    return p.octaves;
+  }catch(e){
+    const rv=tryEvalRatio(repeatExpr);
+    if(!(rv>1)) return null;
+    const oct=Math.log2(rv);
+    return (oct>0&&isFinite(oct))?oct:null;
+  }
+}
+function betterScore(a,b){
+  for(let i=0;i<Math.max(a.length,b.length);i++){
+    const av=a[i]??0, bv=b[i]??0;
+    if(av<bv) return true;
+    if(av>bv) return false;
+  }
+  return false;
+}
+function normalizeRatioByRepeat(ratioExpr,repeatExpr,mode='label'){
+  const repOct=repeatOctavesFromExpr(repeatExpr), baseV=tryEvalRatio(ratioExpr);
+  if(!(repOct>0)||!(baseV>0)) return exactOrSimplifiedRatioExpr(ratioExpr);
+  let best={expr:exactOrSimplifiedRatioExpr(ratioExpr),score:[Infinity]};
+  for(let m=-24;m<=24;m++){
+    const cand=exactOrSimplifiedRatioExpr('('+ratioExpr+')*2^('+m+'*'+fmtNum(repOct)+')');
+    const v=tryEvalRatio(cand); if(!(v>0)) continue;
+    const l2=Math.abs(Math.log2(v));
+    const hasPow=/\^\d+/.test(cand)?0:1;
+    const below=(v<1)?1:0;
+    const score=(mode==='f0')?[below,l2,cand.length,hasPow]:[l2,cand.length,hasPow];
+    if(!isFinite(best.score[0])||betterScore(score,best.score)) best={expr:cand,score};
+  }
+  return best.expr;
+}
+function canonicalizeF0ExprByRepeat(expr,repeatExpr){
+  try{ parseRepeatExpr(repeatExpr); }catch(e){ return String(expr||'').trim(); }
+  let col;
+  try{ col=collect(parseExpr(String(expr||'').trim())); }
+  catch(e){ return String(expr||'').trim(); }
+  if(!col||!(col.q>0)||!isFinite(col.q)||col.bases.length!==1) return String(expr||'').trim();
+  const b=col.bases[0];
+  if(b.op!=='note'&&b.op!=='ref') return String(expr||'').trim();
+  const qNorm=normalizeRatioByRepeat(fmtNum(col.q),repeatExpr,'f0');
+  let out=printAst(b,2);
+  if(qNorm!=='1') out+='*'+qNorm;
+  const c=+col.c.toFixed(4);
+  if(c) out+=(c>0?'+':'-')+fmtNum(Math.abs(c))+'c';
+  return out;
+}
 function ratioLineFromParsed(e){
   if(e.y!=null) return `${e.s}, ${e.color||''}, ${e.label||''}, ${e.y}`;
   if(e.label&&e.color) return `${e.s}, ${e.color}, ${e.label}`;
@@ -1243,6 +1308,7 @@ function relabelExplicitForSpawn(row,ratioExpr){
   if(!normRatio) return;
   let parsed;
   try{ parsed=parseRatios(row.ratiosTxt); }catch(e){ return; }
+  const repExpr=repeatExprOf(row);
   const inferredBase=inferExplicitLabelMulExprFromRow(row);
   const baseExprRaw=inferredBase
     || (row.explicitLabelMulExpr&&String(row.explicitLabelMulExpr).trim())
@@ -1250,18 +1316,21 @@ function relabelExplicitForSpawn(row,ratioExpr){
   const baseExpr=normalizeRatioExprForLabels(baseExprRaw);
   const nextExpr=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+normRatio+')');
   if(tryEvalRatio(nextExpr)==null) return;
+  const nextShown=repExpr?normalizeRatioByRepeat(nextExpr,repExpr,'label'):nextExpr;
   let touched=false;
   for(const e of parsed){
     try{
-      const prevAuto=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+e.s+')');
+      const prevRaw=exactOrSimplifiedRatioExpr('('+baseExpr+')*('+e.s+')');
+      const prevAuto=repExpr?normalizeRatioByRepeat(prevRaw,repExpr,'label'):prevRaw;
       if(e.label&&e.label!==prevAuto) continue;
-      e.label=exactOrSimplifiedRatioExpr('('+nextExpr+')*('+e.s+')');
+      const nowRaw=exactOrSimplifiedRatioExpr('('+nextShown+')*('+e.s+')');
+      e.label=repExpr?normalizeRatioByRepeat(nowRaw,repExpr,'label'):nowRaw;
       touched=true;
     }catch(err){}
   }
   if(touched){
-    row.explicitLabelMulExpr=nextExpr;
-    row.explicitLabelMul=tryEvalRatio(nextExpr)||null;
+    row.explicitLabelMulExpr=nextShown;
+    row.explicitLabelMul=tryEvalRatio(nextShown)||null;
   }
   row.ratiosTxt=parsed.map(ratioLineFromParsed).join('\n');
 }
@@ -1478,17 +1547,58 @@ function astHas(ast,pred){
   if(ast.l&&astHas(ast.l,pred)) return true;
   return false;
 }
-function parseShepardSpacing(expr){
+function parseDimensionlessExpr(expr,fieldName='expression'){
   const src=String(expr||'').trim();
-  if(!src) throw new Error('spacing expression is empty');
+  if(!src) throw new Error(fieldName+' is empty');
   const ast=parseExpr(src);
   if(astHas(ast,n=>n.op==='hz'||n.op==='note'||n.op==='ref')){
-    throw new Error('spacing must be dimensionless (no Hz/notes/row/group refs)');
+    throw new Error(fieldName+' must be dimensionless (no Hz/notes/row/group refs)');
   }
-  const ratio=evalAST(ast,()=>{ throw new Error('invalid spacing reference'); });
-  if(!(ratio>0)||!isFinite(ratio)) throw new Error('spacing must be a positive ratio');
+  const v=evalAST(ast,()=>{ throw new Error('invalid '+fieldName); });
+  if(!(v>0)||!isFinite(v)) throw new Error(fieldName+' must be a positive ratio');
+  return v;
+}
+function parseShepardSpacing(expr){
+  const ratio=parseDimensionlessExpr(expr,'spacing expression');
   if(Math.abs(ratio-1)<1e-12) throw new Error('spacing cannot be 1');
   return ratio;
+}
+function parseRepeatExpr(expr){
+  const src=String(expr||'').trim();
+  if(!src) throw new Error('repeat expression is empty');
+  const ratio=parseDimensionlessExpr(src,'repeat expression');
+  if(!(ratio>1)) throw new Error('repeat expression must be greater than 1');
+  const oct=Math.log2(ratio);
+  if(!(oct>0)||!isFinite(oct)) throw new Error('repeat expression is invalid');
+  if(oct>32) throw new Error('repeat expression is too large');
+  return {expr:simplifySpacingExpr(src),ratio,octaves:oct};
+}
+function simplifyRepeatExpr(txt){
+  const src=String(txt||'').trim();
+  if(!src) return src;
+  return parseRepeatExpr(src).expr;
+}
+function simplifyByRepeatEquivalence(expr,repeatExpr){
+  const src=String(expr||'').trim();
+  if(!src) return src;
+  const rep=parseRepeatExpr(repeatExpr);
+  const srcHasCents=HAS_CENT_RE.test(src);
+  let best;
+  try{ best=simplifyHardText(src); }catch(e){ best=src; }
+  const scoreOf=(cand)=>{
+    const centsPenalty=(!srcHasCents&&HAS_CENT_RE.test(cand))?1:0;
+    const hasPow=/\^\d+/.test(cand)?0:1;
+    return [centsPenalty,hasPow,cand.length];
+  };
+  let bestScore=scoreOf(best);
+  for(let m=-24;m<=24;m++){
+    let cand;
+    try{ cand=simplifyText('('+src+')*2^('+m+'*'+fmtNum(rep.octaves)+')'); }
+    catch(e){ continue; }
+    const score=scoreOf(cand);
+    if(betterScore(score,bestScore)){ best=cand; bestScore=score; }
+  }
+  return best;
 }
 function parseA4Expression(expr){
   const src=String(expr||'').trim();
@@ -1521,7 +1631,7 @@ function fmtEvalFreq(v){
   return fmtHz(v)+' Hz · '+nearestNoteStr(v);
 }
 function fmtEvalSpacing(v){
-  return '×'+Number(v.toPrecision(10))+' · '+(1200*Math.log2(v)).toFixed(3)+'¢';
+  return '×'+Number(v.toPrecision(10))+' · '+(1200*Math.log2(v)).toFixed(3)+'¢ · '+Number(Math.log2(v).toPrecision(10))+' oct';
 }
 function startVoice(key,f,row,padKey,velocity=1,midiVelocity=100,meta=null){
   ensureAudio();
@@ -3682,19 +3792,30 @@ function doSpawn(pt,absolute){
   const rowSpawn=!!(spawnArm&&spawnArm.mode==='row');
   const src=rowSpawn?(findRow(spawnArm.afterId)||pt.row):pt.row;
   const ratio=(src&&src._f0)?(pt.f/src._f0):1;
-  const raw=rowSpawn?('('+src.expr+')*'+fmtNum(ratio)):('('+src.expr+')'+(pt.spawn||''));
+  const repExpr=repeatExprOf(src);
+  let ratioExpr=spawnRatioExprFromPad(pt,ratio);
+  if(!absolute&&src&&src.type==='explicit'&&repExpr){
+    ratioExpr=normalizeRatioByRepeat(ratioExpr,repExpr,'f0');
+  }
+  const raw='('+src.expr+')*('+ratioExpr+')';
   let expr;
   try{ expr=absolute? simplifyAbsolute(raw) : simplifyText(raw); }
   catch(e){ expr=raw; }
+  if(!absolute&&src&&src.type==='explicit'&&repExpr){
+    expr=canonicalizeF0ExprByRepeat(expr,repExpr);
+  }
+  const rowLabelFactor=(src&&src.type==='explicit')
+    ? (repExpr?normalizeRatioByRepeat(ratioExpr,repExpr,'label'):normalizeRatioExprForLabels(ratioExpr))
+    : pt.label;
   let nr;
   if(rowSpawn){
     nr=mkRow(Object.assign({},rowTemplateFrom(src),{
       expr,
-      label:spawnLabel(src.label||src.id,pt.label)
+      label:spawnLabel(src.label||src.id,rowLabelFactor,repExpr)
     }));
   }else{
     nr=rowFromTemplate(expr);
-    nr.label=spawnLabel(src.label||src.id,pt.label);
+    nr.label=spawnLabel(src.label||src.id,rowLabelFactor,repExpr);
   }
   if(src&&src.type==='explicit'&&nr.type==='explicit'){
     const srcBase=inferExplicitLabelMulExprFromRow(src)
@@ -3702,8 +3823,7 @@ function doSpawn(pt,absolute){
       || ((src.explicitLabelMul&&src.explicitLabelMul>0)?fmtNum(src.explicitLabelMul):'1');
     nr.explicitLabelMulExpr=normalizeRatioExprForLabels(srcBase);
   }
-  const labelRatioExpr=spawnRatioExprFromPad(pt,ratio);
-  relabelExplicitForSpawn(nr,labelRatioExpr);
+  relabelExplicitForSpawn(nr,ratioExpr);
   const afterRow=findRow(spawnArm.afterId)||src;
   const vv=viewOfRow(afterRow);
   const idx=vv.rows.indexOf(afterRow);
@@ -5000,7 +5120,7 @@ function openHelpModal(){
    ['Row settings','harmonic','Harmonic ladder','<h3>Harmonic ladder</h3><p>The ladder places integer multiples above f₀ and their reciprocal ratios below it: <code>×1, ×2, ×3…</code> and <code>÷2, ÷3…</code>.</p><h4>Fineness 1/n</h4><p>Fineness inserts subdivisions without creating an expanding hole around the root. For 1/2, the sequence is <code>×1, ×3/2, ×2, ×5/2…</code>, mirrored as <code>÷3/2, ÷2, ÷5/2…</code>. This is useful for overtone-series studies and for instrument/fingering demonstrations.</p>'],
    ['Row settings','cloud','Harmonic 2D cloud','<h3>Harmonic 2D cloud</h3><p>The cloud lays out a true lattice at <code>f₀·a·2ᵇ</code>. Several points can have the same frequency at different vertical positions, so octave-related points form shaped, partially merged Voronoi regions.</p><ul><li><b>a max</b>: maximum harmonic component, up to 1024 (default 32).</li><li><b>Y curve γ</b>: redistributes vertical spacing; smaller values spread fine divisions, larger values compress them.</li><li><b>Subharmonics</b>: mirrors <code>f₀·2ᵇ/a</code> below the centre. With it off, the overtone arc uses the full lane.</li></ul>'],
    ['Row settings','chromatic','Chromatic','<h3>Chromatic equal divisions</h3><p>The row generates <code>f₀·2^(k/steps)</code>. Tone zero is f₀; surrounding pads are labelled by positive and negative step offsets.</p><p>Steps/octave ranges from 2 to 31. Use 12 for 12-TET, or 19/22 and similar divisions to study nonstandard equal temperaments. A chromatic row with a 12-step piano light/dark pattern makes a conventional keyboard reference.</p>'],
-   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label [, y]]]</code>. Ratios are unitless multipliers of f₀. Optional <code>y</code> is a normalized vertical position from 0 (lower) to 1 (upper). Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Enable notes</b> checkboxes are generated from the current explicit list (including presets), so you can quickly disable entries for voicings.</p><p><b>Repeat every (oct)</b> controls octave copying across the visible range, and can be turned off for a single-octave template. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
+   ['Row settings','explicit','Explicit ratios & presets','<h3>Explicit ratios</h3><p>Enter one interval per line: <code>ratio [, colour [, label [, y]]]</code>. Ratios are unitless multipliers of f₀. Optional <code>y</code> is a normalized vertical position from 0 (lower) to 1 (upper). Examples are <code>5/4</code>, <code>9/8</code>, <code>2^(3/12)</code>, <code>386c</code>, and <code>386¢</code>. For a label without a custom colour, leave the colour field empty: <code>1, , Sa</code>.</p><h4>Useful presets</h4><ul><li>Piano and Janko: Black/White keys and whole-tone rows.</li><li>Just intonation: major, minor, Lydian, pentatonic, and Pythagorean.</li><li>Ragas with sargam names: Bhairav, Shree, Todi, Kafi, Bhairavi, and Khamaj.</li><li>22 named shrutis, quarter-comma meantone, Werckmeister III, Vallotti.</li><li>Slendro/Pelog approximations, Maqam Bayati, harmonic segments, and chord sets.</li></ul><p><b>Enable notes</b> checkboxes are generated from the current explicit list (including presets), so you can quickly disable entries for voicings.</p><p><b>Repeat interval</b> accepts the same format as Shepard spacing (ratio/cents/octaves, e.g. <code>2</code>, <code>1200c</code>, <code>1 oct</code>). It can be turned off for a single-template row. Lines beginning with # are comments; backslash escapes commas, backslashes, and newlines.</p>'],
    ['Row settings','appearance','Colour & patterns','<h3>Colour &amp; light/dark patterns</h3><p>Base hue follows the frequency’s position in an octave. <b>Colour mix</b> blends from rainbow toward the row swatch; an explicit pad’s own colour replaces that endpoint when present.</p><p>The light/dark pattern has a selectable length, a strength/opacity control, and up to 64 clickable swatches. Tone index means the harmonic in a ladder/cloud, the step offset in a chromatic row, or the list position in an explicit row. This lets piano patterns, odd-harmonic patterns, and custom repeating layouts share the same mechanism.</p>'],
    ['Row settings','links','Links & repetition','<h3>Links &amp; repetition</h3><p>Rows can reference another row ID or a group in f₀. The result is the referenced row’s/group’s last-played pitch, so muted controller rows can retune an entire instrument.</p><p>Group names are comma-separated memberships. Group references work across tabs. Renaming a row updates expressions and bindings; deleting a row substitutes its f₀ expression where possible. Explicit-ratio rows have a separate octave repeat control, so repeated scale copies need not be typed manually.</p>'],
    ['Row settings','rowsound','Per-row sound','<h3>Per-row sound</h3><p>By default a row inherits the global synthesizer. Enabling Custom sound supplies a waveform and ADSR envelope for that row.</p><p>The custom-partial editor creates additive sine components at arbitrary ratios to f₀. Each partial has gain and an optional decay: ratios can be integer harmonics or irrational numbers for bell/rod-like spectra. Saw, square, triangle, bell, rod, and other presets provide starting points.</p>'],
@@ -5191,10 +5311,13 @@ function openRowModal(r){
       <div id="mExplicitNotes" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"></div>
     </div>
     <div class="mhelp" data-t="explicit" id="mExplicitHelp" style="display:none">checkboxes are generated from the current explicit list (including presets) and can quickly disable entries for voicings</div>
-    <div class="frow" data-t="explicit"><label>Repeat every (oct)</label>
+    <div class="frow" data-t="explicit"><label>Repeat interval</label>
       <input type="checkbox" id="mRepOn"${(r.repeatOct||0)>0?' checked':''} title="When off, use one octave-only chord template">
-      <input type="number" id="mRep" min="1" max="8" value="${Math.max(1,r.repeatOct||1)}">
+      <input type="text" id="mRep" value="${(r.repeatExpr||('2^('+fmtNum(Math.max(1,r.repeatOct||1))+')')).replace(/"/g,'&quot;')}" spellcheck="false">
+      <button id="mRepS" style="flex:none">simplify</button>
     </div>
+    <div class="mhelp" data-t="explicit" id="mRepEval"></div>
+    <div class="mhelp" data-t="explicit">dimensionless ratio/cents/octaves only (2, 3/2, 700c, 1 oct; no Hz/notes/refs)</div>
   </section>
   <section class="msec"><h3 class="msecT">Visuals &amp; interaction</h3>
     <div class="frow"><label>Muted</label><input type="checkbox" id="mMute"${r.mute?' checked':''}></div>
@@ -5234,7 +5357,7 @@ function openRowModal(r){
         <div class="mhelp" id="mShHighEval"></div>
         <div class="frow"><label>Falloff</label><div style="display:flex;gap:8px;flex-wrap:wrap">${shepardFalloffHTML('mSh',r.shepard?.falloff??synth.shepard.falloff??6)}</div></div>
         <div class="frow"><label>Partial limit</label><input type="number" id="mShLimit" min="16" max="128" value="${(r.shepard&&r.shepard.limit)||synth.shepard.limit}"></div>
-        <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz, 20 kHz, C4*3/2, row/group refs) · falloff = dB lost per octave beyond a cutoff</div>
+        <div class="mhelp">spacing = dimensionless ratio/cents/octaves (1200c, 1 oct, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz, 20 kHz, C4*3/2, row/group refs) · falloff = dB lost per octave beyond a cutoff</div>
       </div>
       <div class="frow"><label>ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
         <div class="adsr-group"><input type="range" id="mSA" min="1" max="500" value="${a0}"><output id="mSAv">${a0}</output><label>A ms</label></div>
@@ -5292,6 +5415,14 @@ function openRowModal(r){
       setEval('mShHighEval','');
       setEval('mShLowEval','');
     }
+    if($('mType').value==='explicit'&&$('mRepOn').checked){
+      try{
+        const rep=parseRepeatExpr($('mRep').value);
+        setEval('mRepEval','= '+fmtEvalSpacing(rep.ratio),false);
+      }catch(e){ setEval('mRepEval','⚠ '+e.message,true); }
+    }else{
+      setEval('mRepEval','');
+    }
   };
   const syncT=()=>{ const t=$('mType').value;
     modalBody.querySelectorAll('[data-t]').forEach(el=>{
@@ -5317,7 +5448,14 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
+      if($('mRepOn').checked){
+        const rep=parseRepeatExpr($('mRep').value);
+        r.repeatExpr=rep.expr;
+        r.repeatOct=rep.octaves;
+      } else {
+        r.repeatExpr='1 oct';
+        r.repeatOct=0;
+      }
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
@@ -5455,6 +5593,11 @@ function openRowModal(r){
   $('mSimplify').onclick=e=>{ e.preventDefault();
     try{ $('mExpr').value=simplifyHardText($('mExpr').value); }
     catch(err){ $('mErr').textContent=err.message; }
+    try{
+      if($('mType').value==='explicit'&&$('mRepOn').checked){
+        $('mExpr').value=simplifyByRepeatEquivalence($('mExpr').value,$('mRep').value);
+      }
+    }catch(err){}
     applyPreview();
   };
   $('mShSpacingS').onclick=e=>{ e.preventDefault();
@@ -5469,6 +5612,11 @@ function openRowModal(r){
   };
   $('mShLowS').onclick=e=>{ e.preventDefault();
     try{ $('mShLow').value=simplifyDimensionalExpr($('mShLow').value); }
+    catch(err){ $('mErr').textContent=err.message; }
+    applyPreview();
+  };
+  $('mRepS').onclick=e=>{ e.preventDefault();
+    try{ $('mRep').value=simplifyRepeatExpr($('mRep').value); }
     catch(err){ $('mErr').textContent=err.message; }
     applyPreview();
   };
@@ -5540,7 +5688,14 @@ function openRowModal(r){
       r.subs=$('mSubs').checked;
       r.yCurve=Math.max(0.05,Math.min(5,(+$('mYC').value||100)/100));
       r.ratiosTxt=ratTxt;
-      r.repeatOct=$('mRepOn').checked?Math.max(1,parseInt($('mRep').value)||1):0;
+      if($('mRepOn').checked){
+        const rep=parseRepeatExpr($('mRep').value);
+        r.repeatExpr=rep.expr;
+        r.repeatOct=rep.octaves;
+      } else {
+        r.repeatExpr='1 oct';
+        r.repeatOct=0;
+      }
       r.mute=$('mMute').checked;
       r.colMix=+$('mMix').value/100;
       r.color=$('mCol').value;
@@ -5716,6 +5871,11 @@ function importWSSafe(txt){
   rowObjs.forEach(r=>{
     r.partials=partsNormalize(r.partials);
     if(r.shepard) r.shepard=Object.assign(defaultShepard(),r.shepard);
+    if(!r.repeatExpr&&r.repeatOct>0) r.repeatExpr=fmtNum(r.repeatOct)+' oct';
+    else if(r.repeatExpr&&r.repeatOct>0){
+      const rx=String(r.repeatExpr).trim();
+      if(rx===fmtNum(r.repeatOct)) r.repeatExpr=rx+' oct';
+    }
     if(!r.explicitLabelMulExpr&&r.explicitLabelMul&&r.explicitLabelMul>0) r.explicitLabelMulExpr=normalizeRatioExprForLabels(fmtNum(r.explicitLabelMul));
     const inferredBase=inferExplicitLabelMulExprFromRow(r);
     if(inferredBase) r.explicitLabelMulExpr=inferredBase;
@@ -5820,7 +5980,7 @@ function exportWS(){
       views:t.views.map(v=>({xMin:v.xMin,xMax:v.xMax,ruler:v.ruler!==false,rows:v.rows.map(r=>r.id)}))})),
     activeTab:tabs.indexOf(activeTab),
     rows:allRows().map(r=>({id:r.id,label:r.label,expr:r.expr,type:r.type,groups:r.groups,ratiosTxt:r.ratiosTxt,
-      repeatOct:r.repeatOct,explicitLabelMul:r.explicitLabelMul,explicitLabelMulExpr:r.explicitLabelMulExpr,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
+      repeatOct:r.repeatOct,repeatExpr:r.repeatExpr,explicitLabelMul:r.explicitLabelMul,explicitLabelMulExpr:r.explicitLabelMulExpr,etDiv:r.etDiv,amax:r.amax,hdiv:r.hdiv,subs:r.subs,yCurve:r.yCurve,colMix:r.colMix,color:r.color,
       usePat:r.usePat,patLen:r.patLen,pat:r.pat,patOp:r.patOp,mute:r.mute,wave:r.wave,partials:r.partials,shepard:r.shepard,
       adsr:r.adsr,height:r.height,lastFreq:r.lastFreq,lastExpr:r.lastExpr})),
     bindings:[...bindings].map(([key,b])=>({key,rowId:b.rowId,mult:b.mult,fixed:b.fixed,seq:b.seq||null})),
@@ -5865,7 +6025,7 @@ function openGlobalModal(){
       <div class="mhelp" id="mGShHighEval"></div>
       <div class="frow"><label>Falloff</label><div style="display:flex;gap:8px;flex-wrap:wrap">${shepardFalloffHTML('mGSh',synth.shepard.falloff||6)}</div></div>
       <div class="frow"><label>Partial limit</label><input type="number" id="mGShLimit" min="16" max="128" value="${synth.shepard.limit}"></div>
-      <div class="mhelp">spacing = dimensionless ratio/cents only (1200c, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz, 20 kHz, C4*3/2, row/group refs) · falloff = dB lost per octave beyond a cutoff</div>
+      <div class="mhelp">spacing = dimensionless ratio/cents/octaves (1200c, 1 oct, 3/2, 2^(3/12); no Hz/notes/refs) · cutoffs = frequency expressions (200 Hz, 20 kHz, C4*3/2, row/group refs) · falloff = dB lost per octave beyond a cutoff</div>
     </div>
     <div class="frow"><label>Default ADSR</label><div class="adsrStrip" style="height:88px;flex:1">
       <div class="adsr-group"><input type="range" id="mGA" min="1" max="500" value="${sv.a}"><output id="mGAv">${sv.a}</output><label>A ms</label></div>
